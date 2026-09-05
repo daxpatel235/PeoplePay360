@@ -48,7 +48,7 @@ export function DataTable<T>({
     >
       <table className="w-full border-collapse text-left">
         <thead className={cn(stickyHeader && "sticky top-0 z-10")}>
-          <tr className="bg-[#FAFAFA] border-b border-pp-border">
+          <tr className="bg-[#F8FAFC] border-b border-pp-border">
             {columns.map((col) => (
               <th
                 key={col.key}
@@ -86,7 +86,7 @@ export function DataTable<T>({
                   className={cn(
                     "border-b border-pp-border-light last:border-0 transition-colors",
                     onRowClick && "cursor-pointer",
-                    isSelected ? "bg-pp-primary-light" : "hover:bg-[#FAFAFA]"
+                    isSelected ? "bg-pp-primary-light" : "hover:bg-[#F8FAFC]"
                   )}
                   style={{ height: "var(--pp-row-h)" }}
                 >

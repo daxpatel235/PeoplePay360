@@ -34,7 +34,11 @@ export type Permission =
   | "payment:disburse"
   | "reports:view"
   | "settings:manage-users"
-  | "roles:manage";
+  | "roles:manage"
+  | "own:profile"
+  | "own:payslip"
+  | "own:timeoff"
+  | "own:mail";
 
 /** Every backend code that would satisfy this UI permission (any one is enough). */
 const PERMISSION_MAP: Record<Permission, string[]> = {
@@ -60,6 +64,10 @@ const PERMISSION_MAP: Record<Permission, string[]> = {
   "reports:view": ["report:read", "dashboard:read"],
   "settings:manage-users": ["user:manage"],
   "roles:manage": ["role:manage"],
+  "own:profile": ["own:profile:read"],
+  "own:payslip": ["own:payslip:read"],
+  "own:timeoff": ["own:timeoff:read"],
+  "own:mail": ["own:mail:read"],
 };
 
 /** True if the user's effective backend permission codes satisfy `permission`. */

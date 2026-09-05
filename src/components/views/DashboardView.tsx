@@ -34,13 +34,13 @@ import { formatINR, formatINRCompact, cn } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
 import { toast } from "sonner";
 
-const AXIS = { fontSize: 12, fill: "#6B6B6B" };
+const AXIS = { fontSize: 12, fill: "#64748B" };
 
 const chartTooltip = {
   contentStyle: {
     fontSize: 12,
     borderRadius: 6,
-    border: "1px solid #D9D9D9",
+    border: "1px solid #E2E8F0",
     boxShadow: "none",
   },
 };
@@ -95,7 +95,7 @@ export function DashboardView() {
             <button
               key={stage.step}
               onClick={() => router.push(stage.path)}
-              className="rounded-md border border-pp-border-light bg-card p-3 text-left transition-colors hover:bg-[#FAFAFA]"
+              className="rounded-md border border-pp-border-light bg-card p-3 text-left transition-colors hover:bg-[#F8FAFC]"
             >
               <div className="flex items-center justify-between">
                 <span className="t-meta text-pp-text-muted">{stage.step}</span>
@@ -126,8 +126,8 @@ export function DashboardView() {
             <div className="rounded-md border border-pp-border-light bg-card p-4">
               <ResponsiveContainer width="100%" height={260}>
                 <BarChart data={trendData} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E8E8E8" vertical={false} />
-                  <XAxis dataKey="month" tick={AXIS} axisLine={{ stroke: "#D9D9D9" }} tickLine={false} />
+                  <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                  <XAxis dataKey="month" tick={AXIS} axisLine={{ stroke: "#E2E8F0" }} tickLine={false} />
                   <YAxis tick={AXIS} axisLine={false} tickLine={false} />
                   <Tooltip {...chartTooltip} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />

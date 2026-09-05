@@ -79,7 +79,7 @@ export function PayrunsView() {
             Step {payrun.currentStep} of {payrun.totalSteps}
           </div>
         </div>
-        <div className="mt-3 h-1.5 w-full overflow-hidden rounded bg-[#EFEFEF]">
+        <div className="mt-3 h-1.5 w-full overflow-hidden rounded bg-[#E2E8F0]">
           <div
             className="h-full rounded bg-pp-primary transition-all"
             style={{ width: (payrun.currentStep / payrun.totalSteps) * 100 + "%" }}
@@ -112,7 +112,7 @@ export function PayrunsView() {
                     ? "bg-pp-success-bg text-pp-success"
                     : step.status === "active"
                     ? "bg-pp-primary text-white"
-                    : "bg-[#F1F1F1] text-pp-text-muted"
+                    : "bg-[#F1F5F9] text-pp-text-muted"
                 )}
               >
                 {step.status === "completed" ? <Check className="h-3 w-3" /> : step.stepNumber}

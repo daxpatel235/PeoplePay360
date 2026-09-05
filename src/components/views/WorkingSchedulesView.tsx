@@ -274,7 +274,7 @@ export function WorkingSchedulesView() {
               </div>
             </div>
 
-            <div className="rounded-md border border-pp-border-light bg-[#FAFAFA] p-2.5 t-secondary text-pp-text-secondary">
+            <div className="rounded-md border border-pp-border-light bg-[#F8FAFC] p-2.5 t-secondary text-pp-text-secondary">
               Weekly hours:{" "}
               <span className="num font-medium text-pp-text">
                 {form.daysPerWeek * form.hoursPerDay}h

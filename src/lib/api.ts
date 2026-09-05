@@ -53,6 +53,15 @@ export function setToken(token: string | null): void {
   }
 }
 
+/**
+ * Fired when the backend rejects our token mid-session - expired, revoked, or
+ * minted for a user row that no longer exists (e.g. the database was re-seeded
+ * while a tab kept its old token). AuthContext listens and returns to login;
+ * without this the stale token would sit in localStorage and every subsequent
+ * request would keep failing on an otherwise broken-looking page.
+ */
+export const AUTH_EXPIRED_EVENT = "peoplepay360:auth-expired";
+
 type RequestOptions = {
   method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
   body?: unknown;
@@ -104,6 +113,18 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
   if (!response.ok) {
     const error = json?.error ?? {};
+
+    // A 401 on an authenticated call means the token we hold is no good.
+    // Drop it and let the app return to login rather than leaving the user on
+    // a broken page that re-fails every request. `anonymous` calls are exempt:
+    // a failed login is a credentials error, not an expired session.
+    if (response.status === 401 && !anonymous) {
+      setToken(null);
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+      }
+    }
+
     throw new ApiError(
       error.message ?? "Request failed.",
       error.code ?? "UNKNOWN_ERROR",

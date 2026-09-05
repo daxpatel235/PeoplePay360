@@ -3,18 +3,14 @@
 import React from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LogOut, ChevronsUpDown, Check } from "lucide-react";
+import { LogOut, ChevronsUpDown } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { NAV_SECTIONS, pathForTab, tabForPath } from "@/lib/nav-config";
+import { NAV_SECTIONS, isNavItemVisible, pathForTab, tabForPath } from "@/lib/nav-config";
 import { useAuth } from "@/context/AuthContext";
-import { DEMO_ACCOUNTS } from "@/data/mock-data";
-import { Role } from "@/types";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Logo } from "@/components/brand/Logo";
@@ -25,7 +21,7 @@ export function Sidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const activeTab = tabForPath(pathname ?? "/dashboard");
-  const { user, can, switchRole, logout } = useAuth();
+  const { user, role, can, logout } = useAuth();
 
   if (!user) return null;
 
@@ -39,7 +35,7 @@ export function Sidebar() {
       {/* Navigation */}
       <nav className="flex-1 overflow-y-auto px-2 py-3">
         {NAV_SECTIONS.map((section, si) => {
-          const visible = section.items.filter((item) => can(item.permission));
+          const visible = section.items.filter((item) => isNavItemVisible(item, can, role));
           if (visible.length === 0) return null;
           return (
             <div key={section.title ?? `group-${si}`} className={cn(si > 0 && "mt-4")}>
@@ -60,7 +56,7 @@ export function Sidebar() {
                           "flex h-8 items-center gap-2 rounded-md px-2 text-[14px] font-medium transition-colors",
                           isActive
                             ? "bg-pp-primary-light text-pp-primary"
-                            : "text-pp-text-secondary hover:bg-[#F5F5F5] hover:text-pp-text"
+                            : "text-pp-text-secondary hover:bg-[#F1F5F9] hover:text-pp-text"
                         )}
                       >
                         <Icon className="h-[17px] w-[17px] shrink-0" />
@@ -78,7 +74,7 @@ export function Sidebar() {
       {/* User */}
       <div className="shrink-0 border-t border-pp-border-light p-2">
         <DropdownMenu>
-          <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[#F5F5F5]">
+          <DropdownMenuTrigger className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-[#F1F5F9]">
             <img
               src={user.avatar}
               alt=""
@@ -89,26 +85,12 @@ export function Sidebar() {
                 {user.name}
               </span>
               <span className="block truncate text-[12px] text-pp-text-muted">
-                {user.role}
+                {user.role ?? "Employee"}
               </span>
             </span>
             <ChevronsUpDown className="h-4 w-4 shrink-0 text-pp-text-muted" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" side="top" className="w-56">
-            <DropdownMenuLabel className="text-[12px] font-normal text-pp-text-muted">
-              Switch role (demo)
-            </DropdownMenuLabel>
-            {DEMO_ACCOUNTS.map((acc) => (
-              <DropdownMenuItem
-                key={acc.id}
-                onClick={() => switchRole(acc.role as Role)}
-                className="text-[13px]"
-              >
-                <span className="flex-1">{acc.role}</span>
-                {acc.role === user.role && <Check className="h-3.5 w-3.5 text-pp-primary" />}
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
             <DropdownMenuItem
               onClick={() => {
                 logout();

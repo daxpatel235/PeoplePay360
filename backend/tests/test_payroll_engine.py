@@ -219,6 +219,7 @@ def test_attendance_absence_reduces_worked_days(db, employee, contract, structur
             continue
         db.add(
             Attendance(
+                organization_id=employee.organization_id,
                 employee_id=employee.id,
                 date=d,
                 check_in=time(9, 30),

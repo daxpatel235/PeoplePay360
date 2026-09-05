@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60" width="240" height="60" fill="none">
-  <rect width="40" height="40" x="10" y="10" rx="10" fill="#1e293b"/>
-  <circle cx="30" cy="30" r="12" stroke="#3b82f6" stroke-width="3" stroke-dasharray="60 20" stroke-linecap="round"/>
-  <path d="M26 24C26 22.8954 26.8954 22 28 22H32C33.6569 22 35 23.3431 35 25C35 26.6569 33.6569 28 32 28H26V38" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M26 28H33" stroke="#60a5fa" stroke-width="2.5" stroke-linecap="round"/>
-  <text x="62" y="36" font-family="Inter, system-ui, sans-serif" font-weight="700" font-size="20" fill="#0f172a" letter-spacing="-0.5px">PeoplePay<tspan fill="#2563eb">360</tspan></text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60" width="240" height="60" fill="none">
+  <rect width="40" height="40" x="10" y="10" rx="10" fill="#0F766E"/>
+  <circle cx="30" cy="30" r="12" stroke="#14B8A6" stroke-width="3" stroke-dasharray="60 20" stroke-linecap="round"/>
+  <path d="M26 24C26 22.8954 26.8954 22 28 22H32C33.6569 22 35 23.3431 35 25C35 26.6569 33.6569 28 32 28H26V38" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M26 28H33" stroke="#99F6E4" stroke-width="2.5" stroke-linecap="round"/>
+  <text x="62" y="36" font-family="Inter, system-ui, sans-serif" font-weight="700" font-size="20" fill="#0F172A" letter-spacing="-0.5px">PeoplePay<tspan fill="#0F766E">360</tspan></text>
 </svg>

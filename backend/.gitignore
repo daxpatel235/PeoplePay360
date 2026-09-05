@@ -1,10 +1,17 @@
 __pycache__/
 *.py[cod]
+*$py.class
 .venv/
 venv/
 .env
+.env*.local
+*.env
+!.env.example
 *.db
+*.db-journal
+*.sqlite
 *.sqlite3
+peoplepay360.db
 .pytest_cache/
 .coverage
 htmlcov/

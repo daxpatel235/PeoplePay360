@@ -14,7 +14,7 @@ const TONE_CLASS: Record<StatusTone, string> = {
   error: "bg-pp-error-bg text-pp-error",
   info: "bg-pp-info-bg text-pp-info",
   primary: "bg-pp-primary-light text-pp-primary",
-  neutral: "bg-[#F1F1F1] text-pp-text-secondary",
+  neutral: "bg-[#F1F5F9] text-pp-text-secondary",
 };
 
 /** Maps common ERP status words to a tone so badges stay consistent app-wide. */

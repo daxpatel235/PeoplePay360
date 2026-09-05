@@ -1,12 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { Plus, Download, Search, ChevronLeft, ChevronRight } from "lucide-react";
-import { INITIAL_EMPLOYEES, INITIAL_WORKING_SCHEDULES } from "@/data/mock-data";
-import { Employee, Department } from "@/types";
+import { Plus, Search, ChevronLeft, ChevronRight } from "lucide-react";
 import { PageShell, PageHeader, Toolbar, DataTable, StatusBadge } from "@/components/erp";
 import type { Column } from "@/components/erp";
 import { Button } from "@/components/ui/button";
@@ -29,136 +28,178 @@ import {
 } from "@/components/ui/sheet";
 import { useAuth } from "@/context/AuthContext";
 import { useEmployeeAddDrawer } from "@/context/EmployeeAddDrawerContext";
-import { formatINR } from "@/lib/utils";
+import { api, ApiError } from "@/lib/api";
 import { toast } from "sonner";
 
+interface EmployeeRead {
+  id: string;
+  employee_code: string;
+  first_name: string;
+  last_name: string;
+  full_name: string;
+  email: string;
+  phone: string | null;
+  hire_date: string;
+  department: string;
+  job_position: string;
+  employee_type: string;
+  status: string;
+  working_schedule_id: string | null;
+  avatar_url: string | null;
+}
+
+interface Page<T> {
+  items: T[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+interface WorkingScheduleOption {
+  id: string;
+  name: string;
+  code: string;
+}
+
 const DEPARTMENTS = ["Engineering", "Product", "Sales", "Finance", "HR", "Operations"] as const;
+const STATUS_LABEL: Record<string, string> = {
+  ACTIVE: "Active",
+  ON_LEAVE: "On Leave",
+  INACTIVE: "Inactive",
+  TERMINATED: "Terminated",
+};
 
 const schema = z.object({
-  name: z.string().min(2, "Full name is required"),
+  first_name: z.string().min(1, "First name is required"),
+  last_name: z.string().min(1, "Last name is required"),
   email: z.string().email("Enter a valid work email"),
-  role: z.string().min(2, "Job position is required"),
+  phone: z.string().optional(),
+  job_position: z.string().min(2, "Job position is required"),
   department: z.enum(DEPARTMENTS),
-  phone: z.string().min(6, "Phone is required"),
-  joiningDate: z.string().min(1, "Joining date is required"),
-  workingScheduleId: z.string().min(1, "Working schedule is required"),
-  ctcAnnual: z.coerce.number().min(100000, "CTC must be at least 1,00,000"),
+  hire_date: z.string().min(1, "Hire date is required"),
+  working_schedule_id: z.string().optional(),
 });
 
 type FormValues = z.input<typeof schema>;
 
-const PAGE_SIZE = 10;
+const PAGE_SIZE = 25;
 
 export function EmployeesView() {
+  const router = useRouter();
   const { can } = useAuth();
   const { isOpen, open, close } = useEmployeeAddDrawer();
   const canEdit = can("employee:edit");
 
-  const [employees, setEmployees] = useState<Employee[]>(INITIAL_EMPLOYEES);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [items, setItems] = useState<EmployeeRead[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [loading, setLoading] = useState(true);
+  const [schedules, setSchedules] = useState<WorkingScheduleOption[]>([]);
+
   const [query, setQuery] = useState("");
   const [dept, setDept] = useState("all");
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
+  const [submitting, setSubmitting] = useState(false);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      name: "",
+      first_name: "",
+      last_name: "",
       email: "",
-      role: "",
-      department: "Engineering",
       phone: "",
-      joiningDate: "",
-      workingScheduleId: "WS-001",
-      ctcAnnual: 1200000,
+      job_position: "",
+      department: "Engineering",
+      hire_date: "",
+      working_schedule_id: undefined,
     },
   });
 
-  const filtered = employees.filter((e) => {
-    const q = query.trim().toLowerCase();
-    const matchQ =
-      !q ||
-      e.name.toLowerCase().includes(q) ||
-      e.id.toLowerCase().includes(q) ||
-      e.email.toLowerCase().includes(q) ||
-      e.role.toLowerCase().includes(q);
-    return (
-      matchQ &&
-      (dept === "all" || e.department === dept) &&
-      (status === "all" || e.status === status)
-    );
-  });
+  const loadEmployees = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await api.get<Page<EmployeeRead>>("/employees", {
+        page,
+        page_size: PAGE_SIZE,
+        search: query || undefined,
+        department: dept === "all" ? undefined : dept,
+        status: status === "all" ? undefined : status,
+      });
+      setItems(data.items);
+      setTotal(data.total);
+      setTotalPages(data.total_pages);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to load employees.");
+    } finally {
+      setLoading(false);
+    }
+  }, [page, query, dept, status]);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const current = Math.min(page, pageCount);
-  const rows = filtered.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+  useEffect(() => {
+    (async () => {
+      await loadEmployees();
+    })();
+  }, [loadEmployees]);
 
-  const onSubmit = (values: FormValues) => {
+  useEffect(() => {
+    (async () => {
+      try {
+        const data = await api.get<WorkingScheduleOption[]>("/working-schedules");
+        setSchedules(data);
+      } catch {
+        // Non-fatal: the schedule field just shows no options.
+      }
+    })();
+  }, []);
+
+  const onSubmit = async (values: FormValues) => {
     const parsed = schema.parse(values);
-    const nextNum = 129 + employees.length - INITIAL_EMPLOYEES.length;
-    const emp: Employee = {
-      id: "EMP-00" + nextNum,
-      name: parsed.name,
-      role: parsed.role,
-      department: parsed.department as Department,
-      email: parsed.email,
-      phone: parsed.phone,
-      status: "Active",
-      joiningDate: new Date(parsed.joiningDate).toLocaleDateString("en-GB", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }),
-      contract: "Active - Standard",
-      pan: "AAACP0000Z",
-      avatar: INITIAL_EMPLOYEES[0].avatar,
-      attendanceRate: 100,
-      attendanceDays: { present: 0, paidLeave: 0, unexcused: 0 },
-      baseWage: Math.round(parsed.ctcAnnual / 36),
-      ctcAnnual: parsed.ctcAnnual,
-      bankAccount: "-",
-      ifsc: "-",
-      workingScheduleId: parsed.workingScheduleId,
-    };
-    setEmployees((prev) => [emp, ...prev]);
-    form.reset();
-    close();
-    toast.success(emp.name + " added");
+    setSubmitting(true);
+    try {
+      const created = await api.post<EmployeeRead>("/employees", {
+        first_name: parsed.first_name,
+        last_name: parsed.last_name,
+        email: parsed.email,
+        phone: parsed.phone || undefined,
+        job_position: parsed.job_position,
+        department: parsed.department,
+        hire_date: parsed.hire_date,
+        working_schedule_id: parsed.working_schedule_id || undefined,
+      });
+      form.reset();
+      close();
+      toast.success(`${created.full_name} added.`);
+      await loadEmployees();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to create employee.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const exportCsv = () => {
-    const head = ["ID", "Name", "Department", "Position", "Email", "Status", "CTC"];
-    const body = filtered.map((e) =>
-      [
-        e.id,
-        JSON.stringify(e.name),
-        e.department,
-        JSON.stringify(e.role),
-        e.email,
-        e.status,
-        e.ctcAnnual,
-      ].join(",")
-    );
-    const url = encodeURI(
-      "data:text/csv;charset=utf-8," + [head.join(","), ...body].join("\n")
-    );
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "employees_" + Date.now() + ".csv";
-    a.click();
-    toast.success("Export started");
-  };
-
-  const columns: Column<Employee>[] = [
+  const columns: Column<EmployeeRead>[] = [
     {
       key: "name",
       header: "Employee",
       render: (e) => (
         <div className="flex items-center gap-2">
-          <img src={e.avatar} alt="" className="h-6 w-6 shrink-0 rounded-full object-cover" />
+          {e.avatar_url ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={e.avatar_url}
+              alt=""
+              className="h-7 w-7 shrink-0 rounded-full border border-pp-border-light bg-pp-primary-light object-cover"
+            />
+          ) : (
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-pp-primary-light text-[11px] font-semibold text-pp-primary">
+              {e.first_name[0]}
+              {e.last_name[0]}
+            </div>
+          )}
           <div className="min-w-0">
-            <div className="truncate font-medium text-pp-text">{e.name}</div>
+            <div className="truncate font-medium text-pp-text">{e.full_name}</div>
             <div className="truncate t-meta text-pp-text-muted">{e.email}</div>
           </div>
         </div>
@@ -168,29 +209,29 @@ export function EmployeesView() {
       key: "id",
       header: "ID",
       width: "110px",
-      render: (e) => <span className="num text-pp-text-secondary">{e.id}</span>,
+      render: (e) => <span className="num text-pp-text-secondary">{e.employee_code}</span>,
     },
     { key: "dept", header: "Department", render: (e) => e.department },
-    { key: "role", header: "Job Position", hideBelow: "lg", render: (e) => e.role },
+    { key: "role", header: "Job Position", hideBelow: "lg", render: (e) => e.job_position },
     {
-      key: "schedule",
-      header: "Schedule",
-      hideBelow: "xl",
-      render: (e) =>
-        INITIAL_WORKING_SCHEDULES.find((s) => s.id === e.workingScheduleId)?.name ?? "-",
-    },
-    {
-      key: "joined",
-      header: "Joining Date",
+      key: "hire_date",
+      header: "Hire Date",
       hideBelow: "md",
-      render: (e) => <span className="num">{e.joiningDate}</span>,
+      render: (e) => (
+        <span className="num">
+          {new Date(e.hire_date).toLocaleDateString("en-GB", {
+            day: "2-digit",
+            month: "short",
+            year: "numeric",
+          })}
+        </span>
+      ),
     },
-    { key: "ctc", header: "Annual CTC", numeric: true, render: (e) => formatINR(e.ctcAnnual) },
     {
       key: "status",
       header: "Status",
       width: "100px",
-      render: (e) => <StatusBadge status={e.status} />,
+      render: (e) => <StatusBadge status={STATUS_LABEL[e.status] ?? e.status} />,
     },
   ];
 
@@ -200,16 +241,11 @@ export function EmployeesView() {
         title="Employees"
         description="Manage workforce records, positions, and schedule assignments."
         actions={
-          <>
-            <Button variant="outline" onClick={exportCsv}>
-              <Download className="h-4 w-4" /> Export
+          canEdit && (
+            <Button onClick={open}>
+              <Plus className="h-4 w-4" /> New Employee
             </Button>
-            {canEdit && (
-              <Button onClick={open}>
-                <Plus className="h-4 w-4" /> New Employee
-              </Button>
-            )}
-          </>
+          )
         }
       />
 
@@ -230,7 +266,7 @@ export function EmployeesView() {
         <Select
           value={dept}
           onValueChange={(v) => {
-            setDept(v ?? 'all');
+            setDept(v ?? "all");
             setPage(1);
           }}
         >
@@ -250,7 +286,7 @@ export function EmployeesView() {
         <Select
           value={status}
           onValueChange={(v) => {
-            setStatus(v ?? 'all');
+            setStatus(v ?? "all");
             setPage(1);
           }}
         >
@@ -259,48 +295,48 @@ export function EmployeesView() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All statuses</SelectItem>
-            <SelectItem value="Active">Active</SelectItem>
-            <SelectItem value="On Leave">On Leave</SelectItem>
-            <SelectItem value="Inactive">Inactive</SelectItem>
+            <SelectItem value="ACTIVE">Active</SelectItem>
+            <SelectItem value="ON_LEAVE">On Leave</SelectItem>
+            <SelectItem value="INACTIVE">Inactive</SelectItem>
+            <SelectItem value="TERMINATED">Terminated</SelectItem>
           </SelectContent>
         </Select>
 
         <span className="ml-auto t-meta text-pp-text-muted">
-          {filtered.length} record{filtered.length === 1 ? "" : "s"}
+          {total} record{total === 1 ? "" : "s"}
         </span>
       </Toolbar>
 
       <DataTable
         columns={columns}
-        rows={rows}
+        rows={items}
         getRowId={(e) => e.id}
-        selectedId={selectedId}
-        onRowClick={(e) => setSelectedId(e.id)}
-        emptyMessage="No employees match the current filters"
+        onRowClick={(e) => router.push(`/employees/${e.id}`)}
+        emptyMessage={loading ? "Loading employees…" : "No employees match the current filters"}
       />
 
       <div className="flex items-center justify-between">
         <span className="t-meta text-pp-text-muted">
-          Showing {rows.length === 0 ? 0 : (current - 1) * PAGE_SIZE + 1}-
-          {Math.min(current * PAGE_SIZE, filtered.length)} of {filtered.length}
+          Showing {items.length === 0 ? 0 : (page - 1) * PAGE_SIZE + 1}-
+          {Math.min(page * PAGE_SIZE, total)} of {total}
         </span>
         <div className="flex items-center gap-1">
           <Button
             variant="outline"
             size="sm"
-            disabled={current === 1}
-            onClick={() => setPage(current - 1)}
+            disabled={page === 1}
+            onClick={() => setPage((p) => p - 1)}
           >
             <ChevronLeft className="h-4 w-4" />
           </Button>
           <span className="px-2 t-secondary num text-pp-text-secondary">
-            {current} / {pageCount}
+            {page} / {totalPages}
           </span>
           <Button
             variant="outline"
             size="sm"
-            disabled={current >= pageCount}
-            onClick={() => setPage(current + 1)}
+            disabled={page >= totalPages}
+            onClick={() => setPage((p) => p + 1)}
           >
             <ChevronRight className="h-4 w-4" />
           </Button>
@@ -320,8 +356,11 @@ export function EmployeesView() {
             <fieldset className="space-y-3">
               <legend className="mb-2 t-subsection text-pp-text">Employee Information</legend>
               <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Full Name" error={form.formState.errors.name?.message}>
-                  <Input {...form.register("name")} placeholder="e.g. Aditi Sharma" />
+                <Field label="First Name" error={form.formState.errors.first_name?.message}>
+                  <Input {...form.register("first_name")} placeholder="e.g. Aditi" />
+                </Field>
+                <Field label="Last Name" error={form.formState.errors.last_name?.message}>
+                  <Input {...form.register("last_name")} placeholder="e.g. Sharma" />
                 </Field>
                 <Field label="Work Email" error={form.formState.errors.email?.message}>
                   <Input {...form.register("email")} type="email" placeholder="name@company.com" />
@@ -329,13 +368,13 @@ export function EmployeesView() {
                 <Field label="Phone" error={form.formState.errors.phone?.message}>
                   <Input {...form.register("phone")} placeholder="+91 98200 00000" />
                 </Field>
-                <Field label="Job Position" error={form.formState.errors.role?.message}>
-                  <Input {...form.register("role")} placeholder="e.g. Systems Engineer" />
+                <Field label="Job Position" error={form.formState.errors.job_position?.message}>
+                  <Input {...form.register("job_position")} placeholder="e.g. Systems Engineer" />
                 </Field>
                 <Field label="Department">
                   <Select
                     value={form.watch("department")}
-                    onValueChange={(v) => v && form.setValue("department", v as Department)}
+                    onValueChange={(v) => v && form.setValue("department", v as (typeof DEPARTMENTS)[number])}
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -349,8 +388,8 @@ export function EmployeesView() {
                     </SelectContent>
                   </Select>
                 </Field>
-                <Field label="Joining Date" error={form.formState.errors.joiningDate?.message}>
-                  <Input {...form.register("joiningDate")} type="date" />
+                <Field label="Hire Date" error={form.formState.errors.hire_date?.message}>
+                  <Input {...form.register("hire_date")} type="date" />
                 </Field>
               </div>
             </fieldset>
@@ -360,23 +399,26 @@ export function EmployeesView() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Working Schedule">
                   <Select
-                    value={form.watch("workingScheduleId")}
-                    onValueChange={(v) => v && form.setValue("workingScheduleId", v)}
+                    value={form.watch("working_schedule_id") ?? "__none__"}
+                    onValueChange={(v) =>
+                      form.setValue(
+                        "working_schedule_id",
+                        !v || v === "__none__" ? undefined : v
+                      )
+                    }
                   >
                     <SelectTrigger>
-                      <SelectValue />
+                      <SelectValue placeholder="Unassigned" />
                     </SelectTrigger>
                     <SelectContent>
-                      {INITIAL_WORKING_SCHEDULES.map((s) => (
+                      <SelectItem value="__none__">Unassigned</SelectItem>
+                      {schedules.map((s) => (
                         <SelectItem key={s.id} value={s.id}>
                           {s.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
-                </Field>
-                <Field label="Annual CTC" error={form.formState.errors.ctcAnnual?.message}>
-                  <Input {...form.register("ctcAnnual")} type="number" step={50000} />
                 </Field>
               </div>
             </fieldset>
@@ -386,8 +428,8 @@ export function EmployeesView() {
             <Button type="button" variant="outline" onClick={close}>
               Cancel
             </Button>
-            <Button type="submit" form="employee-form">
-              Create Employee
+            <Button type="submit" form="employee-form" disabled={submitting}>
+              {submitting ? "Creating…" : "Create Employee"}
             </Button>
           </SheetFooter>
         </SheetContent>

@@ -1,12 +1,13 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { Header } from "@/components/layout/Header";
 import { CommandPalette } from "@/components/layout/CommandPalette";
 import { useAuth } from "@/context/AuthContext";
 import { EmployeeAddDrawerProvider } from "@/context/EmployeeAddDrawerContext";
+import { ALL_NAV_ITEMS, homePathForRole, isNavItemVisible, tabForPath } from "@/lib/nav-config";
 
 function Chrome({ children }: { children: React.ReactNode }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -34,6 +35,31 @@ function Chrome({ children }: { children: React.ReactNode }) {
   );
 }
 
+/**
+ * Route guard: is the current URL one this user is actually allowed to be
+ * on? Mirrors the Sidebar's visibility filter (via isNavItemVisible) so the
+ * two can't drift, but here it's enforced, not just used to hide a link -
+ * closing the gap where a Payroll User could reach any module (Employees,
+ * Payruns, Roles & Access, ...) by typing the URL directly, using
+ * back/forward, or a bookmark, even though the sidebar never showed it.
+ * A path with no matching nav item (e.g. "/dashboard" root landing) is
+ * allowed through unchanged.
+ */
+function useRouteGuard() {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { isLoading, isAuthenticated, can, role } = useAuth();
+
+  useEffect(() => {
+    if (isLoading || !isAuthenticated) return;
+    const key = tabForPath(pathname ?? "/dashboard");
+    const item = ALL_NAV_ITEMS.find((i) => i.key === key);
+    if (item && !isNavItemVisible(item, can, role)) {
+      router.replace(homePathForRole(can, role));
+    }
+  }, [pathname, isLoading, isAuthenticated, can, role, router]);
+}
+
 export default function DashboardLayout({
   children,
 }: {
@@ -45,6 +71,8 @@ export default function DashboardLayout({
   useEffect(() => {
     if (!isLoading && !isAuthenticated) router.replace("/login");
   }, [isLoading, isAuthenticated, router]);
+
+  useRouteGuard();
 
   if (isLoading || !isAuthenticated) {
     return (

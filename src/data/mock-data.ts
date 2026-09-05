@@ -9,7 +9,6 @@ import {
   ContractItem,
   PayslipItem,
   WorkingSchedule,
-  AuthUser,
   Role,
 } from "@/types";
 
@@ -602,37 +601,17 @@ export const INITIAL_WORKING_SCHEDULES: WorkingSchedule[] = [
   },
 ];
 
-export const DEMO_ACCOUNTS: (AuthUser & { email: string })[] = [
-  {
-    id: "USR-ADMIN",
-    name: "Aarav Kapoor",
-    email: "admin@peoplepay360.com",
-    role: "Admin" as Role,
-    title: "System Administrator",
-    avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=150&auto=format&fit=crop&q=80",
-  },
-  {
-    id: "USR-HRM",
-    name: "Sunita Sharma",
-    email: "hr.manager@peoplepay360.com",
-    role: "HR Manager" as Role,
-    title: "HR Manager",
-    avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80",
-  },
-  {
-    id: "USR-PAYUSER",
-    name: "Karan Malhotra",
-    email: "payroll.user@peoplepay360.com",
-    role: "HR Payroll User" as Role,
-    title: "HR Payroll User",
-    avatar: "https://images.unsplash.com/photo-1506794778202-cad84cf45f1d?w=150&auto=format&fit=crop&q=80",
-  },
-  {
-    id: "USR-PAYMGR",
-    name: "Divya Nair",
-    email: "payroll.manager@peoplepay360.com",
-    role: "HR Payroll Manager" as Role,
-    title: "HR Payroll Manager",
-    avatar: "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80",
-  },
+/**
+ * Reference only - these mirror backend/app/seed/__main__.py's DEMO_USERS,
+ * but real authentication now goes through POST /auth/login (see
+ * AuthContext.tsx). Not used by the app; kept as a quick reminder of the
+ * seeded demo credentials (password "Password123!" for all three). There is
+ * no "Admin" account - HR Manager is the sole top authority - and no plain
+ * "Employee" account, since self-service is a baseline every login gets,
+ * not a role of its own.
+ */
+export const DEMO_ACCOUNTS: { email: string; name: string; role: Role }[] = [
+  { email: "hr.manager@peoplepay360.com", name: "Aarav Kapoor", role: "HR Manager" },
+  { email: "payroll.manager@peoplepay360.com", name: "Divya Nair", role: "HR Payroll Manager" },
+  { email: "payroll.user@peoplepay360.com", name: "Rahul Patel", role: "HR Payroll User" },
 ];

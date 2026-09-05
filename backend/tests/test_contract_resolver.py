@@ -26,6 +26,7 @@ def make_contract(
     status: ContractStatus = ContractStatus.ACTIVE,
 ) -> Contract:
     c = Contract(
+        organization_id=employee.organization_id,
         employee_id=employee.id,
         contract_number=number,
         start_date=start,

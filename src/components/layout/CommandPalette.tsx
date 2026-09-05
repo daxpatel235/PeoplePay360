@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { ALL_NAV_ITEMS, pathForTab } from "@/lib/nav-config";
+import { ALL_NAV_ITEMS, isNavItemVisible, pathForTab } from "@/lib/nav-config";
 import { INITIAL_EMPLOYEES } from "@/data/mock-data";
 import { useAuth } from "@/context/AuthContext";
 
@@ -22,13 +22,13 @@ export function CommandPalette({
   onOpenChange: (open: boolean) => void;
 }) {
   const router = useRouter();
-  const { can } = useAuth();
+  const { can, role } = useAuth();
   const [query, setQuery] = useState("");
 
   const q = query.trim().toLowerCase();
 
   const modules = ALL_NAV_ITEMS.filter(
-    (i) => can(i.permission) && (!q || i.label.toLowerCase().includes(q))
+    (i) => isNavItemVisible(i, can, role) && (!q || i.label.toLowerCase().includes(q))
   );
 
   const employees = q
@@ -76,7 +76,7 @@ export function CommandPalette({
                   <button
                     key={item.key}
                     onClick={() => go(pathForTab(item.key))}
-                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-pp-text hover:bg-[#F5F5F5]"
+                    className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] text-pp-text hover:bg-[#F1F5F9]"
                   >
                     <Icon className="h-4 w-4 text-pp-text-muted" />
                     {item.label}
@@ -95,7 +95,7 @@ export function CommandPalette({
                 <button
                   key={emp.id}
                   onClick={() => go("/employees")}
-                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-[#F5F5F5]"
+                  className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-[#F1F5F9]"
                 >
                   <img src={emp.avatar} alt="" className="h-6 w-6 rounded-full object-cover" />
                   <span className="min-w-0 flex-1">

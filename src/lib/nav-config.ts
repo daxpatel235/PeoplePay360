@@ -13,9 +13,13 @@ import {
   BarChart3,
   Settings,
   ShieldCheck,
+  UserCircle,
+  Wallet,
+  Inbox,
   LucideIcon,
 } from "lucide-react";
 import { Permission } from "@/lib/permissions";
+import { Role } from "@/types";
 
 export type NavItemKey =
   | "dashboard"
@@ -31,7 +35,11 @@ export type NavItemKey =
   | "payments"
   | "reports"
   | "roles-access"
-  | "settings";
+  | "settings"
+  | "my-profile"
+  | "my-payroll"
+  | "my-time-off"
+  | "my-mail";
 
 export interface NavItem {
   key: NavItemKey;
@@ -39,6 +47,14 @@ export interface NavItem {
   icon: LucideIcon;
   permission: Permission;
   breadcrumb: string;
+  /**
+   * When set, this item shows only for these roles - on top of the
+   * permission check, not instead of it. Used for role-specific screens
+   * ("My Workspace") that a permission alone can't express, since HR
+   * Manager and HR Payroll Manager also hold the same own:* baseline
+   * permissions that gate these items.
+   */
+  roleOnly?: Role[];
 }
 
 export interface NavSection {
@@ -76,6 +92,15 @@ export const NAV_SECTIONS: NavSection[] = [
     ],
   },
   {
+    title: "My Workspace",
+    items: [
+      { key: "my-profile", label: "My Profile", icon: UserCircle, permission: "own:profile", breadcrumb: "My Profile", roleOnly: ["HR Payroll User"] },
+      { key: "my-payroll", label: "My Payroll", icon: Wallet, permission: "own:payslip", breadcrumb: "My Payroll", roleOnly: ["HR Payroll User"] },
+      { key: "my-time-off", label: "My Time Off", icon: CalendarDays, permission: "own:timeoff", breadcrumb: "My Time Off", roleOnly: ["HR Payroll User"] },
+      { key: "my-mail", label: "Inbox", icon: Inbox, permission: "own:mail", breadcrumb: "Inbox", roleOnly: ["HR Payroll User"] },
+    ],
+  },
+  {
     title: "Administration",
     items: [
       { key: "roles-access", label: "Roles & Access", icon: ShieldCheck, permission: "roles:manage", breadcrumb: "Roles & Access" },
@@ -85,6 +110,21 @@ export const NAV_SECTIONS: NavSection[] = [
 ];
 
 export const ALL_NAV_ITEMS: NavItem[] = NAV_SECTIONS.flatMap((s) => s.items);
+
+/**
+ * Single source of truth for "can this user see/use this nav item" -
+ * permission check first, then the roleOnly narrowing on top. Used by the
+ * Sidebar and CommandPalette (what's shown) AND by the dashboard layout's
+ * route guard (what's actually allowed to render), so the two can never
+ * drift apart the way they did when only the Sidebar filtered.
+ */
+export function isNavItemVisible(
+  item: NavItem,
+  can: (permission: Permission) => boolean,
+  role: Role | null
+): boolean {
+  return can(item.permission) && (!item.roleOnly || (!!role && item.roleOnly.includes(role)));
+}
 
 export function pathForTab(tab: NavItemKey): string {
   return `/${tab}`;
@@ -101,4 +141,18 @@ export function breadcrumbForTab(tab: NavItemKey): string {
 
 export function sectionForTab(tab: NavItemKey): string | null {
   return NAV_SECTIONS.find((s) => s.items.some((i) => i.key === tab))?.title ?? null;
+}
+
+/**
+ * Where to land this user right after login/signup, or when the route
+ * guard bounces them off a page they can't use. "/dashboard" is the
+ * default but it requires employee:view, which an HR Payroll User doesn't
+ * hold - sending them there would just bounce them straight back out.
+ * Falls back to the first nav item they're actually allowed to see, in
+ * declared nav order, so every role always has a valid home.
+ */
+export function homePathForRole(can: (permission: Permission) => boolean, role: Role | null): string {
+  if (can("employee:view")) return "/dashboard";
+  const first = ALL_NAV_ITEMS.find((item) => isNavItemVisible(item, can, role));
+  return first ? pathForTab(first.key) : "/dashboard";
 }

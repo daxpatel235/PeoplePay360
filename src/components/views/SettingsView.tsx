@@ -23,8 +23,8 @@ import { toast } from "sonner";
 
 const ROLE_SCOPE: Record<Role, string> = {
   "HR Manager": "Full access, including user administration and Roles & Access",
-  "HR Payroll User": "Salary structures and rules (read-only), payrun drafting, payslips",
-  "HR Payroll Manager": "Payroll operations plus payrun approval and disbursement",
+  "HR Payroll User": "Self-service only — My Workspace: own profile, payslips, time-off and mail",
+  "HR Payroll Manager": "Full payroll operations end to end, plus approval and disbursement",
 };
 
 export function SettingsView() {
@@ -106,7 +106,7 @@ function PayrollTab() {
                 "flex w-full items-start gap-3 rounded-md border p-3 text-left transition-colors",
                 regime === opt.id
                   ? "border-pp-primary bg-pp-primary-light"
-                  : "border-pp-border bg-card hover:bg-[#FAFAFA]"
+                  : "border-pp-border bg-card hover:bg-[#F8FAFC]"
               )}
             >
               <span

@@ -1,51 +1,43 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Crown, Users, Calculator, Wallet } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useAuth } from "@/context/AuthContext";
-import { DEMO_ACCOUNTS } from "@/data/mock-data";
-import { Role } from "@/types";
-import { cn } from "@/lib/utils";
-
-const ROLE_ICON: Record<Role, React.ElementType> = {
-  Admin: Crown,
-  "HR Manager": Users,
-  "HR Payroll User": Calculator,
-  "HR Payroll Manager": Wallet,
-};
-
-const ROLE_SCOPE: Record<Role, string> = {
-  Admin: "Full access including user administration",
-  "HR Manager": "Employees, contracts, schedules, attendance, leave",
-  "HR Payroll User": "Salary structures, payrun drafting, payslips",
-  "HR Payroll Manager": "Payroll plus approvals and disbursement",
-};
+import { homePathForRole } from "@/lib/nav-config";
 
 export default function LoginPage() {
   const router = useRouter();
-  const { isAuthenticated, isLoading, login } = useAuth();
-  const [selectedId, setSelectedId] = useState(DEMO_ACCOUNTS[1].id);
+  const { isAuthenticated, isLoading, login, loginError, can, role } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
+  // Role-aware landing: react to isAuthenticated flipping true rather than
+  // redirecting straight from handleSubmit, since `can`/`role` here would
+  // otherwise still close over the pre-login (logged-out) permission set.
   useEffect(() => {
-    if (!isLoading && isAuthenticated) router.replace("/dashboard");
-  }, [isLoading, isAuthenticated, router]);
+    if (!isLoading && isAuthenticated) router.replace(homePathForRole(can, role));
+  }, [isLoading, isAuthenticated, can, role, router]);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    login(selectedId);
-    router.push("/dashboard");
+    await login(email, password);
+    setSubmitting(false);
   };
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-6">
       <div className="w-full max-w-md">
         <div className="mb-6 flex justify-center">
-          <Logo size="lg" />
+          <Link href="/">
+            <Logo size="lg" />
+          </Link>
         </div>
 
         <form
@@ -54,55 +46,52 @@ export default function LoginPage() {
         >
           <div className="mb-1 t-section-title text-pp-text">Sign in</div>
           <p className="mb-4 t-secondary text-pp-text-secondary">
-            Select a demo account to continue. No password required.
+            Sign in with your PeoplePay360 account.
           </p>
 
-          <div className="space-y-2">
-            {DEMO_ACCOUNTS.map((acc) => {
-              const Icon = ROLE_ICON[acc.role as Role];
-              const selected = selectedId === acc.id;
-              return (
-                <button
-                  key={acc.id}
-                  type="button"
-                  onClick={() => setSelectedId(acc.id)}
-                  className={cn(
-                    "flex w-full items-start gap-3 rounded-md border p-3 text-left transition-colors",
-                    selected
-                      ? "border-pp-primary bg-pp-primary-light"
-                      : "border-pp-border bg-card hover:bg-[#FAFAFA]"
-                  )}
-                >
-                  <Icon
-                    className={cn(
-                      "mt-0.5 h-[18px] w-[18px] shrink-0",
-                      selected ? "text-pp-primary" : "text-pp-text-muted"
-                    )}
-                  />
-                  <span className="min-w-0 flex-1">
-                    <span
-                      className={cn(
-                        "block text-[14px] font-medium",
-                        selected ? "text-pp-primary" : "text-pp-text"
-                      )}
-                    >
-                      {acc.role}
-                    </span>
-                    <span className="block t-meta text-pp-text-secondary">
-                      {acc.name} · {ROLE_SCOPE[acc.role as Role]}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
+          <div className="space-y-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="email">Email</Label>
+              <Input
+                id="email"
+                type="email"
+                autoComplete="username"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+                placeholder="you@peoplepay360.com"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+                placeholder="••••••••"
+              />
+            </div>
           </div>
+
+          {loginError && (
+            <p className="mt-3 t-secondary text-pp-error">{loginError}</p>
+          )}
 
           <Button type="submit" className="mt-5 w-full" disabled={submitting}>
             {submitting ? "Signing in…" : "Sign in"}
           </Button>
         </form>
 
-        <p className="mt-4 text-center t-meta text-pp-text-muted">
+        <p className="mt-4 text-center t-secondary text-pp-text-secondary">
+          New organization?{" "}
+          <Link href="/signup" className="font-medium text-pp-primary hover:underline">
+            Create one
+          </Link>
+        </p>
+        <p className="mt-2 text-center t-meta text-pp-text-muted">
           PeoplePay360 · HR &amp; Payroll Management
         </p>
       </div>

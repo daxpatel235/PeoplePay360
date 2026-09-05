@@ -23,16 +23,16 @@ import { Button } from "@/components/ui/button";
 import { formatINR, formatINRCompact } from "@/lib/utils";
 import { toast } from "sonner";
 
-const AXIS = { fontSize: 12, fill: "#6B6B6B" };
+const AXIS = { fontSize: 12, fill: "#64748B" };
 const TOOLTIP = {
   contentStyle: {
     fontSize: 12,
     borderRadius: 6,
-    border: "1px solid #D9D9D9",
+    border: "1px solid #E2E8F0",
     boxShadow: "none",
   },
 };
-const PIE_COLORS = ["#714B67", "#1976D2", "#2E7D32", "#ED6C02", "#8A8A8A", "#5F3F56"];
+const PIE_COLORS = ["#0F766E", "#14B8A6", "#16A34A", "#D97706", "#64748B", "#115E59"];
 
 export function ReportsView() {
   const trend = FINANCIAL_TRENDS.map((d) => ({
@@ -81,8 +81,8 @@ export function ReportsView() {
           <div className="rounded-md border border-pp-border-light bg-card p-4">
             <ResponsiveContainer width="100%" height={240}>
               <LineChart data={trend} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E8E8E8" vertical={false} />
-                <XAxis dataKey="month" tick={AXIS} axisLine={{ stroke: "#D9D9D9" }} tickLine={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+                <XAxis dataKey="month" tick={AXIS} axisLine={{ stroke: "#E2E8F0" }} tickLine={false} />
                 <YAxis tick={AXIS} axisLine={false} tickLine={false} />
                 <Tooltip {...TOOLTIP} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
@@ -123,8 +123,8 @@ export function ReportsView() {
         <div className="rounded-md border border-pp-border-light bg-card p-4">
           <ResponsiveContainer width="100%" height={260}>
             <BarChart data={costByDept} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#E8E8E8" vertical={false} />
-              <XAxis dataKey="name" tick={AXIS} axisLine={{ stroke: "#D9D9D9" }} tickLine={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+              <XAxis dataKey="name" tick={AXIS} axisLine={{ stroke: "#E2E8F0" }} tickLine={false} />
               <YAxis tick={AXIS} axisLine={false} tickLine={false} />
               <Tooltip {...TOOLTIP} />
               <Bar dataKey="Cost" fill="var(--chart-1)" radius={[3, 3, 0, 0]} />

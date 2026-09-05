@@ -150,7 +150,7 @@ export function PayslipsView() {
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="rounded-md border border-pp-border-light">
-                  <div className="border-b border-pp-border-light bg-[#FAFAFA] px-3 py-2 t-table-head text-pp-text-secondary">
+                  <div className="border-b border-pp-border-light bg-[#F8FAFC] px-3 py-2 t-table-head text-pp-text-secondary">
                     EARNINGS
                   </div>
                   <LineItem label="Basic Salary" value={active.basic} />
@@ -161,7 +161,7 @@ export function PayslipsView() {
                 </div>
 
                 <div className="rounded-md border border-pp-border-light">
-                  <div className="border-b border-pp-border-light bg-[#FAFAFA] px-3 py-2 t-table-head text-pp-text-secondary">
+                  <div className="border-b border-pp-border-light bg-[#F8FAFC] px-3 py-2 t-table-head text-pp-text-secondary">
                     DEDUCTIONS
                   </div>
                   <LineItem label="Provident Fund" value={active.pf} />
@@ -203,7 +203,7 @@ function LineItem({ label, value, bold }: { label: string; value: number; bold?:
     <div
       className={
         "flex items-center justify-between border-b border-pp-border-light px-3 py-1.5 last:border-0 " +
-        (bold ? "bg-[#FAFAFA] font-medium" : "")
+        (bold ? "bg-[#F8FAFC] font-medium" : "")
       }
     >
       <span className="t-table text-pp-text">{label}</span>

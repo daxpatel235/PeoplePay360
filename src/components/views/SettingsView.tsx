@@ -15,17 +15,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/context/AuthContext";
-import { DEMO_ACCOUNTS } from "@/data/mock-data";
 import { Role } from "@/types";
 import { cn } from "@/lib/utils";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 
-const ROLE_SCOPE: { role: Role; scope: string }[] = [
-  { role: "Admin", scope: "Full platform access including user administration" },
-  { role: "HR Manager", scope: "Employees, contracts, schedules, attendance, leave approvals" },
-  { role: "HR Payroll User", scope: "Salary structures and rules, payrun drafting, payslips" },
-  { role: "HR Payroll Manager", scope: "Payroll operations plus payrun approval and disbursement" },
-];
+const ROLE_SCOPE: Record<Role, string> = {
+  "HR Manager": "Full access, including user administration and Roles & Access",
+  "HR Payroll User": "Salary structures and rules (read-only), payrun drafting, payslips",
+  "HR Payroll Manager": "Payroll operations plus payrun approval and disbursement",
+};
 
 export function SettingsView() {
   const [tab, setTab] = useState("organization");
@@ -156,7 +156,7 @@ function PayrollTab() {
 }
 
 function AccessTab() {
-  const { user, switchRole } = useAuth();
+  const { user, can } = useAuth();
 
   return (
     <div className="max-w-3xl space-y-5">
@@ -167,41 +167,39 @@ function AccessTab() {
             <div className="t-body font-medium text-pp-text">{user?.name}</div>
             <div className="t-secondary text-pp-text-secondary">{user?.email}</div>
           </div>
-          <StatusBadge status={user?.role ?? "-"} tone="primary" />
+          <StatusBadge status={user?.role ?? "Employee"} tone="primary" />
         </div>
+        {user?.role && (
+          <p className="mt-2 t-secondary text-pp-text-secondary">
+            {ROLE_SCOPE[user.role]}
+          </p>
+        )}
       </Section>
 
-      <Section title="Roles &amp; Permissions">
-        <div className="divide-y divide-pp-border-light rounded-md border border-pp-border-light bg-card">
-          {ROLE_SCOPE.map((r) => {
-            const isCurrent = user?.role === r.role;
-            const account = DEMO_ACCOUNTS.find((a) => a.role === r.role);
-            return (
-              <div key={r.role} className="flex items-center gap-3 p-3">
-                <div className="min-w-0 flex-1">
-                  <div className="t-body font-medium text-pp-text">{r.role}</div>
-                  <div className="t-secondary text-pp-text-secondary">{r.scope}</div>
-                </div>
-                {isCurrent ? (
-                  <StatusBadge status="Current" tone="success" />
-                ) : (
-                  account && (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        switchRole(r.role);
-                        toast.success("Switched to " + r.role);
-                      }}
-                    >
-                      Switch
-                    </Button>
-                  )
-                )}
+      <Section title="Roles &amp; Access">
+        {can("roles:manage") ? (
+          <div className="flex items-center justify-between rounded-md border border-pp-border-light bg-card p-4">
+            <div>
+              <div className="t-body font-medium text-pp-text">
+                Manage other users&apos; roles and permissions
               </div>
-            );
-          })}
-        </div>
+              <div className="t-secondary text-pp-text-secondary">
+                Assign HR Payroll User / HR Payroll Manager, or grant and revoke
+                individual permissions. Changes apply immediately.
+              </div>
+            </div>
+            <Link href="/roles-access">
+              <Button variant="outline" size="sm">
+                Open <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+          </div>
+        ) : (
+          <div className="rounded-md border border-pp-border-light bg-card p-4 t-secondary text-pp-text-secondary">
+            Roles and permissions are managed by your HR Manager. Contact them to
+            request a change.
+          </div>
+        )}
       </Section>
     </div>
   );

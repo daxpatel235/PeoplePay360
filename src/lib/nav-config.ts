@@ -12,6 +12,7 @@ import {
   Banknote,
   BarChart3,
   Settings,
+  ShieldCheck,
   LucideIcon,
 } from "lucide-react";
 import { Permission } from "@/lib/permissions";
@@ -29,6 +30,7 @@ export type NavItemKey =
   | "salary-rules"
   | "payments"
   | "reports"
+  | "roles-access"
   | "settings";
 
 export interface NavItem {
@@ -76,6 +78,7 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: "Administration",
     items: [
+      { key: "roles-access", label: "Roles & Access", icon: ShieldCheck, permission: "roles:manage", breadcrumb: "Roles & Access" },
       { key: "settings", label: "Settings", icon: Settings, permission: "employee:view", breadcrumb: "Settings" },
     ],
   },

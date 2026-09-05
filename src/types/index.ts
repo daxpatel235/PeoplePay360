@@ -8,15 +8,39 @@ export type Department =
 
 export type EmployeeStatus = "Active" | "On Leave" | "Inactive";
 
-export type Role = "Admin" | "HR Manager" | "HR Payroll User" | "HR Payroll Manager";
+/**
+ * The three roles HR Manager can assign. There is no "Employee" role: any
+ * user with no assigned role still has a self-service baseline (own
+ * profile/payslips/attendance, own time off requests) - see
+ * backend/app/core/permissions.py SELF_SERVICE. `role` is null for such a
+ * user, and `null` is not itself an assignable value.
+ */
+export type Role = "HR Manager" | "HR Payroll User" | "HR Payroll Manager";
+
+/** Backend role name <-> frontend display label. */
+export const ROLE_NAME_TO_LABEL: Record<string, Role> = {
+  HR_MANAGER: "HR Manager",
+  HR_PAYROLL_USER: "HR Payroll User",
+  HR_PAYROLL_MANAGER: "HR Payroll Manager",
+};
+
+export const ROLE_LABEL_TO_NAME: Record<Role, string> = {
+  "HR Manager": "HR_MANAGER",
+  "HR Payroll User": "HR_PAYROLL_USER",
+  "HR Payroll Manager": "HR_PAYROLL_MANAGER",
+};
 
 export interface AuthUser {
   id: string;
   name: string;
   email: string;
-  role: Role;
+  /** null = no assigned role; self-service baseline only. */
+  role: Role | null;
   avatar: string;
   title: string;
+  /** Effective backend permission codes (role + per-user overrides). */
+  permissions: string[];
+  employeeId: string | null;
 }
 
 export type WorkingScheduleType = "Fixed" | "Flexible" | "Shift-Based" | "Remote";

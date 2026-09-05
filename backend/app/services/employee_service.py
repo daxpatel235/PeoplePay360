@@ -11,6 +11,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ConflictError, NotFoundError
+from app.core.tenancy import scoped
 from app.models.enums import (
     ContractStatus,
     EmployeeStatus,
@@ -32,14 +33,15 @@ ZERO = Decimal("0")
 
 
 class EmployeeService:
-    def __init__(self, db: Session) -> None:
+    def __init__(self, db: Session, organization_id: uuid.UUID) -> None:
         self.db = db
+        self.organization_id = organization_id
 
     # -- CRUD --------------------------------------------------------------
 
     def get(self, employee_id: uuid.UUID) -> Employee:
         employee = self.db.get(Employee, employee_id)
-        if employee is None:
+        if employee is None or employee.organization_id != self.organization_id:
             raise NotFoundError("Employee not found.")
         return employee
 
@@ -55,7 +57,7 @@ class EmployeeService:
         sort_by: str | None = None,
         sort_order: str = "asc",
     ) -> tuple[list[Employee], int]:
-        stmt = select(Employee)
+        stmt = scoped(select(Employee), Employee, self.organization_id)
 
         if search:
             like = f"%{search.lower()}%"
@@ -101,11 +103,14 @@ class EmployeeService:
 
         code = data.get("employee_code") or self._next_code()
         if self.db.execute(
-            select(Employee).where(Employee.employee_code == code)
+            scoped(select(Employee), Employee, self.organization_id).where(
+                Employee.employee_code == code
+            )
         ).scalars().first():
             raise ConflictError(f"Employee code {code} is already in use.")
 
         data["employee_code"] = code
+        data["organization_id"] = self.organization_id
         employee = Employee(**data)
         self.db.add(employee)
         self.db.flush()
@@ -206,15 +211,16 @@ class EmployeeService:
     # -- internals ---------------------------------------------------------
 
     def _email_taken(self, email: str) -> bool:
-        return (
-            self.db.execute(select(Employee).where(Employee.email == email))
-            .scalars()
-            .first()
-            is not None
+        stmt = scoped(select(Employee), Employee, self.organization_id).where(
+            Employee.email == email
         )
+        return self.db.execute(stmt).scalars().first() is not None
 
     def _next_code(self) -> str:
-        count = self.db.execute(select(func.count()).select_from(Employee)).scalar_one()
+        stmt = scoped(
+            select(func.count()).select_from(Employee), Employee, self.organization_id
+        )
+        count = self.db.execute(stmt).scalar_one()
         return f"EMP-{1001 + count}"
 
     def _attendance_summary(

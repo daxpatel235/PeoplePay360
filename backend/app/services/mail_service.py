@@ -1,0 +1,109 @@
+"""Internal, in-app mail (see app.models.mail.Mail). Generates fully-formed,
+fake "emails" stored straight in the database - never sent anywhere. Used
+today for time-off decisions; designed to be reused for other events."""
+
+from __future__ import annotations
+
+import uuid
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.database import utcnow
+from app.core.exceptions import NotFoundError
+from app.core.tenancy import scoped
+from app.models.mail import Mail
+
+
+class MailService:
+    def __init__(self, db: Session, organization_id: uuid.UUID) -> None:
+        self.db = db
+        self.organization_id = organization_id
+
+    def send(
+        self,
+        *,
+        recipient_user_id: uuid.UUID,
+        sender_name: str,
+        category: str,
+        subject: str,
+        body: str,
+        related_entity_type: str | None = None,
+        related_entity_id: str | None = None,
+    ) -> Mail:
+        mail = Mail(
+            organization_id=self.organization_id,
+            recipient_user_id=recipient_user_id,
+            sender_name=sender_name,
+            category=category,
+            subject=subject,
+            body=body,
+            related_entity_type=related_entity_type,
+            related_entity_id=related_entity_id,
+        )
+        self.db.add(mail)
+        self.db.flush()
+        return mail
+
+    def list_for_user(self, user_id: uuid.UUID) -> list[Mail]:
+        stmt = (
+            scoped(select(Mail), Mail, self.organization_id)
+            .where(Mail.recipient_user_id == user_id)
+            .order_by(Mail.created_at.desc())
+        )
+        return list(self.db.execute(stmt).scalars().all())
+
+    def unread_count(self, user_id: uuid.UUID) -> int:
+        stmt = (
+            scoped(select(Mail), Mail, self.organization_id)
+            .where(Mail.recipient_user_id == user_id)
+            .where(Mail.read_at.is_(None))
+        )
+        return len(list(self.db.execute(stmt).scalars().all()))
+
+    def mark_read(self, mail_id: uuid.UUID, user_id: uuid.UUID) -> Mail:
+        mail = self.db.get(Mail, mail_id)
+        if (
+            mail is None
+            or mail.organization_id != self.organization_id
+            or mail.recipient_user_id != user_id
+        ):
+            raise NotFoundError("Mail not found.")
+        if mail.read_at is None:
+            mail.read_at = utcnow()
+            self.db.flush()
+        return mail
+
+
+def time_off_decision_mail(
+    *,
+    employee_full_name: str,
+    time_off_type_name: str,
+    start_date: str,
+    end_date: str,
+    approved: bool,
+    decided_by_name: str,
+    rejection_reason: str | None,
+) -> tuple[str, str]:
+    """Builds the (subject, body) of a time-off decision "email"."""
+    if approved:
+        subject = f"Your {time_off_type_name} request has been approved"
+        body = (
+            f"Hi {employee_full_name},\n\n"
+            f"Your time off request for {time_off_type_name} "
+            f"from {start_date} to {end_date} has been approved by {decided_by_name}.\n\n"
+            "Enjoy your time off!\n\n"
+            "— PeoplePay360 Payroll System"
+        )
+    else:
+        subject = f"Your {time_off_type_name} request was declined"
+        reason_line = f"\n\nReason: {rejection_reason}" if rejection_reason else ""
+        body = (
+            f"Hi {employee_full_name},\n\n"
+            f"Your time off request for {time_off_type_name} "
+            f"from {start_date} to {end_date} was declined by {decided_by_name}."
+            f"{reason_line}\n\n"
+            "If you have questions, please reach out to your HR Payroll Manager.\n\n"
+            "— PeoplePay360 Payroll System"
+        )
+    return subject, body

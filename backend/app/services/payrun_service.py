@@ -26,6 +26,7 @@ from app.core.exceptions import (
     PayrunAlreadyValidatedError,
     PayrunHasBlockingErrorsError,
 )
+from app.core.tenancy import scoped
 from app.engines.validation import PayrollValidationEngine, ValidationReport
 from app.models.enums import PaymentMethod, PaymentStatus, PayrunStatus, PayslipStatus
 from app.models.payroll import Payment, Payrun, SalaryStructure
@@ -36,17 +37,18 @@ ZERO = Decimal("0")
 
 
 class PayrunService:
-    def __init__(self, db: Session) -> None:
+    def __init__(self, db: Session, organization_id: uuid.UUID) -> None:
         self.db = db
-        self.eligibility = PayrollEligibilityService(db)
-        self.payslips = PayslipService(db)
+        self.organization_id = organization_id
+        self.eligibility = PayrollEligibilityService(db, organization_id)
+        self.payslips = PayslipService(db, organization_id)
         self.validation_engine = PayrollValidationEngine(db)
 
     # -- lookups -------------------------------------------------------------
 
     def get(self, payrun_id: uuid.UUID) -> Payrun:
         payrun = self.db.get(Payrun, payrun_id)
-        if payrun is None:
+        if payrun is None or payrun.organization_id != self.organization_id:
             raise NotFoundError("Payrun not found.")
         return payrun
 
@@ -55,7 +57,7 @@ class PayrunService:
     ) -> tuple[list[Payrun], int]:
         from sqlalchemy import func
 
-        stmt = select(Payrun)
+        stmt = scoped(select(Payrun), Payrun, self.organization_id)
         if status:
             stmt = stmt.where(Payrun.status == status)
         total = self.db.execute(
@@ -102,11 +104,12 @@ class PayrunService:
             raise InvalidPayrollPeriodError("period_end must not be before period_start.")
 
         structure = self.db.get(SalaryStructure, salary_structure_id)
-        if structure is None:
+        if structure is None or structure.organization_id != self.organization_id:
             raise NotFoundError("Salary structure not found.")
 
         reference = self._next_reference(period_end)
         payrun = Payrun(
+            organization_id=self.organization_id,
             name=name,
             reference=reference,
             salary_structure_id=salary_structure_id,
@@ -287,9 +290,8 @@ class PayrunService:
         from sqlalchemy import func
 
         stamp = period_end.strftime("%Y%m")
-        count = self.db.execute(
-            select(func.count())
-            .select_from(Payrun)
-            .where(Payrun.reference.like(f"PR-{stamp}-%"))
-        ).scalar_one()
+        stmt = scoped(
+            select(func.count()).select_from(Payrun), Payrun, self.organization_id
+        ).where(Payrun.reference.like(f"PR-{stamp}-%"))
+        count = self.db.execute(stmt).scalar_one()
         return f"PR-{stamp}-{count + 1:03d}"

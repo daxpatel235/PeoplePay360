@@ -15,6 +15,7 @@ from app.core.exceptions import (
     MissingSalaryStructureError,
     NotFoundError,
 )
+from app.core.tenancy import scoped
 from app.engines.context import ContextBuilder
 from app.engines.payroll import PayrollEngine, PayrollResult
 from app.models.enums import PayslipStatus, RuleCategory
@@ -24,8 +25,9 @@ from app.services.contract_resolver import ContractResolver
 
 
 class PayslipService:
-    def __init__(self, db: Session) -> None:
+    def __init__(self, db: Session, organization_id: uuid.UUID) -> None:
         self.db = db
+        self.organization_id = organization_id
         self.resolver = ContractResolver(db)
         self.context_builder = ContextBuilder(db)
         self.engine = PayrollEngine()
@@ -114,6 +116,7 @@ class PayslipService:
         )
 
         payslip = existing or Payslip(
+            organization_id=employee.organization_id,
             reference=self._next_reference(employee, period_end),
             employee_id=employee.id,
             period_start=period_start,
@@ -165,7 +168,7 @@ class PayslipService:
 
     def get(self, payslip_id: uuid.UUID) -> Payslip:
         payslip = self.db.get(Payslip, payslip_id)
-        if payslip is None:
+        if payslip is None or payslip.organization_id != self.organization_id:
             raise NotFoundError("Payslip not found.")
         return payslip
 

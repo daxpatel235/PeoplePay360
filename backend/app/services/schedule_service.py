@@ -1,0 +1,152 @@
+"""Working schedule calculations.
+
+weekly_hours is always derived from the day rows - never trusted from input.
+"""
+
+from __future__ import annotations
+
+import uuid
+from datetime import date, datetime, time, timedelta
+from decimal import Decimal
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.exceptions import NotFoundError, ValidationError
+from app.core.tenancy import scoped
+from app.models.hr import WorkingSchedule, WorkingScheduleDay
+
+
+def day_duration_hours(
+    start: time | None, end: time | None, break_minutes: int
+) -> Decimal:
+    """Net working hours for one day, after subtracting the break."""
+    if start is None or end is None:
+        return Decimal("0")
+
+    base = date(2000, 1, 1)
+    start_dt = datetime.combine(base, start)
+    end_dt = datetime.combine(base, end)
+    if end_dt <= start_dt:
+        raise ValidationError("End time must be after start time.")
+
+    gross_minutes = Decimal((end_dt - start_dt).total_seconds()) / Decimal(60)
+    if Decimal(break_minutes) > gross_minutes:
+        raise ValidationError("Break duration cannot exceed the working duration.")
+
+    net_minutes = gross_minutes - Decimal(break_minutes)
+    return (net_minutes / Decimal(60)).quantize(Decimal("0.01"))
+
+
+def validate_days(days: list[WorkingScheduleDay]) -> None:
+    seen: set[int] = set()
+    for day in days:
+        if day.weekday < 0 or day.weekday > 6:
+            raise ValidationError(f"Invalid weekday {day.weekday}; must be 0-6.")
+        if day.weekday in seen:
+            raise ValidationError(f"Duplicate entry for weekday {day.weekday}.")
+        seen.add(day.weekday)
+        if day.is_working_day:
+            if day.start_time is None or day.end_time is None:
+                raise ValidationError(
+                    f"Weekday {day.weekday} is a working day and needs start and end times."
+                )
+            # Raises if the range or break is invalid.
+            day_duration_hours(day.start_time, day.end_time, day.break_minutes or 0)
+
+
+class WorkingScheduleService:
+    def __init__(self, db: Session, organization_id: uuid.UUID | None = None) -> None:
+        """organization_id is optional here because internal payroll callers
+        (ContextBuilder) already hold an org-verified schedule reached via an
+        org-verified contract/employee, and only need the pure calculation
+        helpers below - not a fresh, unchecked lookup by raw id. Any router
+        exposing WorkingScheduleService.get() directly to a client-supplied
+        id MUST construct this with organization_id set.
+        """
+        self.db = db
+        self.organization_id = organization_id
+
+    def get(self, schedule_id: uuid.UUID) -> WorkingSchedule:
+        schedule = self.db.get(WorkingSchedule, schedule_id)
+        if schedule is None or (
+            self.organization_id is not None
+            and schedule.organization_id != self.organization_id
+        ):
+            raise NotFoundError("Working schedule not found.")
+        return schedule
+
+    def list(self, *, active_only: bool = True) -> list[WorkingSchedule]:
+        """Every working schedule in the organization - the source for any
+        "assign a schedule" dropdown. Client-facing, so organization_id must
+        be set (see __init__)."""
+        if self.organization_id is None:
+            raise ValueError("list() requires organization_id to be set.")
+        stmt = scoped(select(WorkingSchedule), WorkingSchedule, self.organization_id)
+        if active_only:
+            stmt = stmt.where(WorkingSchedule.active.is_(True))
+        return list(self.db.execute(stmt.order_by(WorkingSchedule.name)).scalars().all())
+
+    def calculate_weekly_hours(self, schedule_id: uuid.UUID) -> Decimal:
+        schedule = self.get(schedule_id)
+        return self.compute_weekly_hours(schedule.days)
+
+    @staticmethod
+    def compute_weekly_hours(days: list[WorkingScheduleDay]) -> Decimal:
+        total = Decimal("0")
+        for day in days:
+            if day.is_working_day:
+                total += day_duration_hours(
+                    day.start_time, day.end_time, day.break_minutes or 0
+                )
+        return total.quantize(Decimal("0.01"))
+
+    def refresh_weekly_hours(self, schedule: WorkingSchedule) -> WorkingSchedule:
+        validate_days(schedule.days)
+        schedule.weekly_hours = self.compute_weekly_hours(schedule.days)
+        return schedule
+
+    # -- period helpers used by payroll ------------------------------------
+
+    @staticmethod
+    def working_days_in_period(
+        schedule: WorkingSchedule | None, period_start: date, period_end: date
+    ) -> Decimal:
+        """Count scheduled working days in the period.
+
+        Falls back to a Mon-Fri week when no schedule is assigned, so payroll
+        can still compute rather than dividing by zero.
+        """
+        working_weekdays = _working_weekdays(schedule)
+        count = 0
+        current = period_start
+        while current <= period_end:
+            if current.weekday() in working_weekdays:
+                count += 1
+            current += timedelta(days=1)
+        return Decimal(count)
+
+    @staticmethod
+    def expected_hours_for_date(schedule: WorkingSchedule | None, day: date) -> Decimal:
+        """Scheduled hours for a specific calendar date."""
+        if schedule is None:
+            return Decimal("8") if day.weekday() < 5 else Decimal("0")
+        for row in schedule.days:
+            if row.weekday == day.weekday():
+                if not row.is_working_day:
+                    return Decimal("0")
+                return day_duration_hours(
+                    row.start_time, row.end_time, row.break_minutes or 0
+                )
+        return Decimal("0")
+
+    @staticmethod
+    def is_working_day(schedule: WorkingSchedule | None, day: date) -> bool:
+        return day.weekday() in _working_weekdays(schedule)
+
+
+def _working_weekdays(schedule: WorkingSchedule | None) -> set[int]:
+    if schedule is None:
+        return {0, 1, 2, 3, 4}
+    working = {d.weekday for d in schedule.days if d.is_working_day}
+    return working or {0, 1, 2, 3, 4}

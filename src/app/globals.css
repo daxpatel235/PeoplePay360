@@ -1,0 +1,290 @@
+@import "tailwindcss";
+
+@theme {
+  --color-on-surface-variant: var(--t-on-surface-variant);
+  --color-on-tertiary-container: var(--t-on-tertiary-container);
+  --color-on-secondary-container: var(--t-on-secondary-container);
+  --color-tertiary-fixed-dim: var(--t-tertiary);
+  --color-outline-variant: var(--t-outline-variant);
+  --color-secondary-fixed-dim: var(--t-secondary);
+  --color-on-tertiary: var(--t-on-tertiary);
+  --color-on-tertiary-fixed-variant: var(--t-tertiary-container);
+  --color-inverse-surface: var(--t-on-surface);
+  --color-primary-container: var(--t-primary-container);
+  --color-on-tertiary-fixed: var(--t-on-tertiary);
+  --color-on-background: var(--t-on-surface);
+  --color-error: #ffb4ab;
+  --color-on-secondary-fixed-variant: var(--t-secondary-container);
+  --color-on-secondary-fixed: var(--t-on-secondary);
+  --color-tertiary-container: var(--t-tertiary-container);
+  --color-secondary-fixed: var(--t-secondary-container);
+  --color-on-primary-fixed: var(--t-on-primary);
+  --color-surface-container-high: var(--t-surface-container-high);
+  --color-surface-dim: var(--t-surface);
+  --color-on-primary: var(--t-on-primary);
+  --color-on-error-container: #ffdad6;
+  --color-background: var(--t-surface);
+  --color-outline: var(--t-outline);
+  --color-surface-container-lowest: var(--t-surface-container-lowest);
+  --color-primary: var(--t-primary);
+  --color-primary-fixed-dim: var(--t-primary);
+  --color-surface: var(--t-surface);
+  --color-surface-container-highest: var(--t-surface-container-highest);
+  --color-tertiary-fixed: var(--t-tertiary);
+  --color-on-secondary: var(--t-on-secondary);
+  --color-on-error: #690005;
+  --color-tertiary: var(--t-tertiary);
+  --color-secondary-container: var(--t-secondary-container);
+  --color-inverse-on-surface: var(--t-surface-container-high);
+  --color-surface-container: var(--t-surface-container);
+  --color-on-primary-fixed-variant: var(--t-primary-container);
+  --color-surface-bright: var(--t-surface-container-highest);
+  --color-on-surface: var(--t-on-surface);
+  --color-secondary: var(--t-secondary);
+  --color-primary-fixed: var(--t-primary-container);
+  --color-inverse-primary: var(--t-primary-container);
+  --color-on-primary-container: var(--t-on-primary-container);
+  --color-error-container: #93000a;
+  --color-surface-tint: var(--t-primary);
+  --color-surface-container-low: var(--t-surface-container-low);
+  --color-surface-variant: var(--t-surface-container-highest);
+
+  --spacing-row-h-dense: var(--d-row-h-dense);
+  --spacing-header-h: var(--d-header-h);
+  --spacing-sidebar-w: 260px;
+  --spacing-gutter: var(--d-gutter);
+  --spacing-xs: var(--d-xs);
+  --spacing-sm: var(--d-sm);
+  --spacing-md: var(--d-md);
+  --spacing-lg: var(--d-lg);
+  --spacing-xl: var(--d-xl);
+  --spacing-2xl: var(--d-2xl);
+  --spacing-3xl: var(--d-3xl);
+  --spacing-4xl: var(--d-4xl);
+  --spacing-row-h-default: var(--d-row-h-default);
+}
+
+/*
+  Runtime theme tokens (--t-*): overridden in JS by ThemeProvider when the
+  user picks an accent palette / light-dark mode. Defaults below = the
+  original violet dark theme, so the app looks identical before hydration.
+*/
+:root {
+  --t-on-surface-variant: #ccc3d8;
+  --t-on-tertiary-container: #88fbc6;
+  --t-on-secondary-container: #cdd7ff;
+  --t-outline-variant: #4a4455;
+  --t-on-tertiary: #003825;
+  --t-primary-container: #7c3aed;
+  --t-on-secondary: #002a78;
+  --t-tertiary-container: #007551;
+  --t-on-primary: #3f008e;
+  --t-surface-container-high: #222a3d;
+  --t-surface: #0b1326;
+  --t-outline: #958da1;
+  --t-surface-container-lowest: #060e20;
+  --t-primary: #d2bbff;
+  --t-surface-container-highest: #2d3449;
+  --t-tertiary: #68dba9;
+  --t-secondary-container: #0053db;
+  --t-surface-container: #171f33;
+  --t-on-surface: #dae2fd;
+  --t-secondary: #b4c5ff;
+  --t-on-primary-container: #ede0ff;
+  --t-surface-container-low: #131b2e;
+
+  /* Density tokens (--d-*): "comfortable" is the new default; "compact"
+     preserves the original dense ERP feel as an opt-in in Settings. */
+  --d-row-h-dense: 40px;
+  --d-row-h-default: 52px;
+  --d-header-h: 64px;
+  --d-gutter: 20px;
+  --d-xs: 4px;
+  --d-sm: 10px;
+  --d-md: 14px;
+  --d-lg: 20px;
+  --d-xl: 24px;
+  --d-2xl: 28px;
+  --d-3xl: 36px;
+  --d-4xl: 52px;
+}
+
+:root[data-density="compact"] {
+  --d-row-h-dense: 36px;
+  --d-row-h-default: 44px;
+  --d-header-h: 56px;
+  --d-gutter: 16px;
+  --d-xs: 4px;
+  --d-sm: 8px;
+  --d-md: 12px;
+  --d-lg: 16px;
+  --d-xl: 20px;
+  --d-2xl: 24px;
+  --d-3xl: 32px;
+  --d-4xl: 48px;
+}
+
+@layer base {
+  html, body {
+    margin: 0;
+    padding: 0;
+    background-color: var(--color-background);
+    color: var(--color-on-surface);
+    font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  html {
+    transition: background-color 0.2s ease;
+  }
+
+  /* Custom modern thin scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--color-surface);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-surface-container-highest);
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-outline-variant);
+  }
+}
+
+/* Specific enterprise typography utilities */
+.font-mono-tabular {
+  font-family: var(--font-geist-mono), monospace;
+  font-feature-settings: "tnum";
+  font-variant-numeric: tabular-nums;
+}
+
+.font-display {
+  font-family: var(--font-space-grotesk), sans-serif;
+  letter-spacing: -0.03em;
+  font-weight: 700;
+}
+
+.font-headline-lg {
+  font-family: var(--font-space-grotesk), sans-serif;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+
+.font-headline-md {
+  font-family: var(--font-space-grotesk), sans-serif;
+  letter-spacing: -0.015em;
+  font-weight: 600;
+}
+
+.font-headline-sm {
+  font-family: var(--font-space-grotesk), sans-serif;
+  letter-spacing: -0.01em;
+  font-weight: 600;
+}
+
+.font-mono-metric {
+  font-family: var(--font-space-grotesk), monospace;
+  letter-spacing: -0.02em;
+  font-weight: 700;
+}
+
+.font-caption {
+  font-size: 11px;
+  line-height: 14px;
+  letter-spacing: 0.04em;
+}
+
+.font-label-md {
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 0.02em;
+}
+
+.font-body-md {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.font-body-md-strong {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.font-body-lg {
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.text-mono-metric {
+  font-size: 22px;
+  line-height: 28px;
+}
+
+.text-headline-lg {
+  font-size: 24px;
+  line-height: 30px;
+}
+
+.text-headline-md {
+  font-size: 18px;
+  line-height: 24px;
+}
+
+.text-headline-sm {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.text-display {
+  font-size: 32px;
+  line-height: 38px;
+}
+
+.text-caption {
+  font-size: 11px;
+  line-height: 14px;
+}
+
+.text-label-md {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.text-body-md {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.text-body-md-strong {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+}
+
+.text-mono-tabular {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* Printable payslip styles */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  aside, header, .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-container {
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}

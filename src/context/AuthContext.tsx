@@ -30,9 +30,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const login = useCallback(
     (userId: string) => {
       const account = DEMO_ACCOUNTS.find((a) => a.id === userId) ?? DEMO_ACCOUNTS[0];
-      const { email: _email, ...authUser } = account;
-      void _email;
-      setUser(authUser);
+      setUser({ ...account });
     },
     [setUser]
   );
@@ -45,9 +43,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     (role: Role) => {
       const account = DEMO_ACCOUNTS.find((a) => a.role === role);
       if (!account) return;
-      const { email: _email, ...authUser } = account;
-      void _email;
-      setUser(authUser);
+      setUser({ ...account });
     },
     [setUser]
   );

@@ -1,208 +1,217 @@
 "use client";
 
 import React, { useState } from "react";
+import { Check } from "lucide-react";
+import { PageShell, PageHeader, Section, StatusBadge } from "@/components/erp";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  Settings as SettingsIcon,
-  ShieldCheck,
-  Save,
-  Check,
-  Building,
-  Key,
-  Radio,
-  Sliders,
-} from "lucide-react";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useAuth } from "@/context/AuthContext";
+import { DEMO_ACCOUNTS } from "@/data/mock-data";
+import { Role } from "@/types";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+
+const ROLE_SCOPE: { role: Role; scope: string }[] = [
+  { role: "Admin", scope: "Full platform access including user administration" },
+  { role: "HR Manager", scope: "Employees, contracts, schedules, attendance, leave approvals" },
+  { role: "HR Payroll User", scope: "Salary structures and rules, payrun drafting, payslips" },
+  { role: "HR Payroll Manager", scope: "Payroll operations plus payrun approval and disbursement" },
+];
 
 export function SettingsView() {
-  const [taxRegime, setTaxRegime] = useState("new");
-  const [epfoCode, setEpfoCode] = useState("MH/BAN/0042918/000");
-  const [esicCap, setEsicCap] = useState("21000");
-  const [ptState, setPtState] = useState("Karnataka");
-  const [savedSuccess, setSavedSuccess] = useState(false);
-
-  const handleSave = (e: React.FormEvent) => {
-    e.preventDefault();
-    setSavedSuccess(true);
-    setTimeout(() => setSavedSuccess(false), 2500);
-  };
+  const [tab, setTab] = useState("organization");
 
   return (
-    <div className="flex flex-col w-full p-2xl gap-2xl font-body-md text-on-surface animate-in fade-in duration-200">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-lg bg-surface-container-low p-lg border border-outline-variant/40 shadow-sm">
-        <div className="space-y-xs">
-          <div className="flex items-center gap-xs">
-            <span className="w-2 h-2 rounded-full bg-primary" />
-            <span className="text-caption font-caption text-primary uppercase font-mono-tabular font-bold tracking-wider">
-              SYSTEM CONFIGURATION // COMPLIANCE REGIMES
-            </span>
-          </div>
-          <h1 className="font-headline-lg text-headline-lg text-on-surface font-bold tracking-tight">
-            Organization &amp; Payroll Engine Settings
-          </h1>
-          <p className="font-body-md text-body-md text-on-surface-variant">
-            Statutory authorities, EPFO / ESIC portals, Indian Tax Regimes (FY 2026-27), and Biometric API credentials.
-          </p>
-        </div>
+    <PageShell>
+      <PageHeader
+        title="Settings"
+        description="Organization profile, payroll compliance, and access configuration."
+      />
 
-        <button
-          type="submit"
-          form="settings-form"
-          className="h-row-h-dense px-lg bg-primary-container text-on-primary-container hover:bg-primary-container/90 text-label-md font-bold flex items-center gap-xs transition-colors shadow-sm"
-        >
-          {savedSuccess ? <Check className="w-4 h-4" /> : <Save className="w-4 h-4" />}
-          <span>{savedSuccess ? "Preferences Saved!" : "Save Configuration"}</span>
-        </button>
+      <Tabs value={tab} onValueChange={(v) => setTab(v ?? "organization")}>
+        <TabsList>
+          <TabsTrigger value="organization">Organization</TabsTrigger>
+          <TabsTrigger value="payroll">Payroll Engine</TabsTrigger>
+          <TabsTrigger value="access">Access &amp; Roles</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="organization" className="mt-4">
+          <OrganizationTab />
+        </TabsContent>
+        <TabsContent value="payroll" className="mt-4">
+          <PayrollTab />
+        </TabsContent>
+        <TabsContent value="access" className="mt-4">
+          <AccessTab />
+        </TabsContent>
+      </Tabs>
+    </PageShell>
+  );
+}
+
+function OrganizationTab() {
+  return (
+    <div className="max-w-3xl space-y-5">
+      <Section title="Company Information">
+        <div className="grid gap-3 rounded-md border border-pp-border-light bg-card p-4 sm:grid-cols-2">
+          <Field label="Legal Name" defaultValue="PeoplePay360 Technologies India Pvt. Ltd." />
+          <Field label="Corporate Identity Number" defaultValue="U72200KA2021PTC148902" />
+          <Field label="Registered Address" defaultValue="Electronic City Phase 1, Bengaluru 560100" />
+          <Field label="Primary Bank" defaultValue="HDFC Bank Corporate CMS" />
+        </div>
+      </Section>
+
+      <div className="flex justify-end">
+        <Button onClick={() => toast.success("Organization settings saved")}>
+          <Check className="h-4 w-4" /> Save Changes
+        </Button>
       </div>
+    </div>
+  );
+}
 
-      {savedSuccess && (
-        <div className="p-sm bg-tertiary-container/30 border border-tertiary text-tertiary font-bold text-caption shadow-sm flex items-center gap-xs">
-          <Check className="w-4 h-4" />
-          <span>System configuration parameters committed to deterministic ledger.</span>
-        </div>
-      )}
+function PayrollTab() {
+  const [regime, setRegime] = useState("new");
 
-      <form id="settings-form" onSubmit={handleSave} className="grid grid-cols-1 lg:grid-cols-2 gap-xl">
-        {/* Card 1: Indian Tax Regime FY 2026-27 */}
-        <div className="bg-surface-container-low border border-outline-variant/40 p-lg shadow-sm space-y-md">
-          <div className="flex items-center gap-xs border-b border-outline-variant/30 pb-xs">
-            <ShieldCheck className="w-4 h-4 text-primary" />
-            <h3 className="font-headline-sm font-bold text-on-surface">
-              Statutory Income Tax Scheme (FY 2026-27)
-            </h3>
-          </div>
-
-          <div className="space-y-sm">
-            <label className="flex items-start gap-sm p-sm bg-surface-container border border-outline-variant/30 cursor-pointer">
-              <input
-                type="radio"
-                name="regime"
-                checked={taxRegime === "new"}
-                onChange={() => setTaxRegime("new")}
-                className="mt-1 accent-primary-container"
+  return (
+    <div className="max-w-3xl space-y-5">
+      <Section title="Income Tax Regime (FY 2026-27)">
+        <div className="space-y-2">
+          {[
+            {
+              id: "new",
+              title: "New Tax Regime (Section 115BAC)",
+              desc: "Standard deduction Rs 75,000, revised slabs, no exemption proofs required.",
+            },
+            {
+              id: "old",
+              title: "Old Tax Regime",
+              desc: "Requires proof declarations for HRA, 80C, 80D, and home loan interest.",
+            },
+          ].map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setRegime(opt.id)}
+              className={cn(
+                "flex w-full items-start gap-3 rounded-md border p-3 text-left transition-colors",
+                regime === opt.id
+                  ? "border-pp-primary bg-pp-primary-light"
+                  : "border-pp-border bg-card hover:bg-[#FAFAFA]"
+              )}
+            >
+              <span
+                className={cn(
+                  "mt-1 h-3.5 w-3.5 shrink-0 rounded-full border-2",
+                  regime === opt.id ? "border-pp-primary bg-pp-primary" : "border-pp-border"
+                )}
               />
-              <div>
-                <div className="font-bold text-on-surface">New Tax Regime (Section 115BAC) — Default</div>
-                <div className="text-caption text-outline">
-                  Standard ₹75,000 deduction, revised progressive tax slabs, no exemption verification needed.
+              <span>
+                <span className="block t-body font-medium text-pp-text">{opt.title}</span>
+                <span className="block t-secondary text-pp-text-secondary">{opt.desc}</span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Statutory Contributions">
+        <div className="grid gap-3 rounded-md border border-pp-border-light bg-card p-4 sm:grid-cols-2">
+          <Field label="EPFO Establishment Code" defaultValue="MH/BAN/0042918/000" />
+          <Field label="ESIC Wage Ceiling (Rs)" defaultValue="21000" />
+          <div className="space-y-1.5">
+            <Label className="t-label text-pp-text">Professional Tax State</Label>
+            <Select defaultValue="Karnataka">
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Karnataka">Karnataka (Rs 200/mo)</SelectItem>
+                <SelectItem value="Maharashtra">Maharashtra (Rs 200/mo)</SelectItem>
+                <SelectItem value="Telangana">Telangana (Rs 200/mo)</SelectItem>
+                <SelectItem value="Tamil Nadu">Tamil Nadu (semi-annual)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <Field label="Payroll Cut-off Day" defaultValue="25" />
+        </div>
+      </Section>
+
+      <div className="flex justify-end">
+        <Button onClick={() => toast.success("Payroll configuration saved")}>
+          <Check className="h-4 w-4" /> Save Changes
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function AccessTab() {
+  const { user, switchRole } = useAuth();
+
+  return (
+    <div className="max-w-3xl space-y-5">
+      <Section title="Current Session">
+        <div className="flex items-center gap-3 rounded-md border border-pp-border-light bg-card p-4">
+          <img src={user?.avatar} alt="" className="h-10 w-10 rounded-full object-cover" />
+          <div className="min-w-0 flex-1">
+            <div className="t-body font-medium text-pp-text">{user?.name}</div>
+            <div className="t-secondary text-pp-text-secondary">{user?.email}</div>
+          </div>
+          <StatusBadge status={user?.role ?? "-"} tone="primary" />
+        </div>
+      </Section>
+
+      <Section title="Roles &amp; Permissions">
+        <div className="divide-y divide-pp-border-light rounded-md border border-pp-border-light bg-card">
+          {ROLE_SCOPE.map((r) => {
+            const isCurrent = user?.role === r.role;
+            const account = DEMO_ACCOUNTS.find((a) => a.role === r.role);
+            return (
+              <div key={r.role} className="flex items-center gap-3 p-3">
+                <div className="min-w-0 flex-1">
+                  <div className="t-body font-medium text-pp-text">{r.role}</div>
+                  <div className="t-secondary text-pp-text-secondary">{r.scope}</div>
                 </div>
+                {isCurrent ? (
+                  <StatusBadge status="Current" tone="success" />
+                ) : (
+                  account && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        switchRole(r.role);
+                        toast.success("Switched to " + r.role);
+                      }}
+                    >
+                      Switch
+                    </Button>
+                  )
+                )}
               </div>
-            </label>
-
-            <label className="flex items-start gap-sm p-sm bg-surface-container border border-outline-variant/30 cursor-pointer">
-              <input
-                type="radio"
-                name="regime"
-                checked={taxRegime === "old"}
-                onChange={() => setTaxRegime("old")}
-                className="mt-1 accent-primary-container"
-              />
-              <div>
-                <div className="font-bold text-on-surface">Old Tax Regime (With 80C/80D/HRA Deductions)</div>
-                <div className="text-caption text-outline">
-                  Requires proof declaration audit for HRA, 80C (₹1.5L), 80D medical and home loans.
-                </div>
-              </div>
-            </label>
-          </div>
+            );
+          })}
         </div>
+      </Section>
+    </div>
+  );
+}
 
-        {/* Card 2: EPFO & ESIC Settings */}
-        <div className="bg-surface-container-low border border-outline-variant/40 p-lg shadow-sm space-y-md">
-          <div className="flex items-center gap-xs border-b border-outline-variant/30 pb-xs">
-            <Building className="w-4 h-4 text-tertiary" />
-            <h3 className="font-headline-sm font-bold text-on-surface">
-              EPFO &amp; ESIC Social Security
-            </h3>
-          </div>
-
-          <div className="space-y-sm">
-            <div className="space-y-xs">
-              <label className="text-caption font-caption text-outline uppercase font-semibold">
-                EPFO Establishment Code
-              </label>
-              <input
-                type="text"
-                value={epfoCode}
-                onChange={(e) => setEpfoCode(e.target.value)}
-                className="w-full h-row-h-dense bg-surface px-sm text-body-md font-mono-tabular text-on-surface border border-outline-variant/40"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-sm">
-              <div className="space-y-xs">
-                <label className="text-caption font-caption text-outline uppercase font-semibold">
-                  ESIC Monthly Wage Cap
-                </label>
-                <input
-                  type="text"
-                  value={esicCap}
-                  onChange={(e) => setEsicCap(e.target.value)}
-                  className="w-full h-row-h-dense bg-surface px-sm text-body-md font-mono-tabular text-on-surface border border-outline-variant/40"
-                />
-              </div>
-
-              <div className="space-y-xs">
-                <label className="text-caption font-caption text-outline uppercase font-semibold">
-                  State Professional Tax Slab
-                </label>
-                <select
-                  value={ptState}
-                  onChange={(e) => setPtState(e.target.value)}
-                  className="w-full h-row-h-dense bg-surface px-sm text-body-md text-on-surface border border-outline-variant/40"
-                >
-                  <option value="Karnataka">Karnataka (₹200/mo)</option>
-                  <option value="Maharashtra">Maharashtra (₹200/mo, Feb ₹300)</option>
-                  <option value="Telangana">Telangana (₹200/mo)</option>
-                  <option value="Tamil Nadu">Tamil Nadu (Semi-Annual)</option>
-                </select>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Card 3: Biometric IoT API Sync */}
-        <div className="bg-surface-container-low border border-outline-variant/40 p-lg shadow-sm space-y-md">
-          <div className="flex items-center gap-xs border-b border-outline-variant/30 pb-xs">
-            <Radio className="w-4 h-4 text-secondary" />
-            <h3 className="font-headline-sm font-bold text-on-surface">
-              Biometric Hardware Ingestion Webhook
-            </h3>
-          </div>
-
-          <div className="space-y-xs">
-            <label className="text-caption text-outline uppercase font-semibold">
-              Live Ingestion Endpoint (MQTT / Webhook)
-            </label>
-            <input
-              type="text"
-              readOnly
-              value="https://api.peoplepay360.internal/v1/biometrics/punch-stream"
-              className="w-full h-row-h-dense bg-surface px-sm text-caption font-mono-tabular text-primary border border-outline-variant/40"
-            />
-          </div>
-
-          <div className="text-caption text-outline">
-            Hardware encryption key: <span className="font-mono-tabular text-on-surface">ed25519_pk_live_9924a...</span>
-          </div>
-        </div>
-
-        {/* Card 4: Corporate Entity Profile */}
-        <div className="bg-surface-container-low border border-outline-variant/40 p-lg shadow-sm space-y-md">
-          <div className="flex items-center gap-xs border-b border-outline-variant/30 pb-xs">
-            <Building className="w-4 h-4 text-primary" />
-            <h3 className="font-headline-sm font-bold text-on-surface">
-              Operating Corporate Entity
-            </h3>
-          </div>
-
-          <div className="space-y-xs text-caption font-mono-tabular text-on-surface-variant">
-            <div>Legal: PEOPLEPAY360 TECHNOLOGIES INDIA PVT. LTD.</div>
-            <div>CIN: U72200KA2021PTC148902</div>
-            <div>Registered: Electronic City Phase 1, Bengaluru 560100</div>
-            <div>Primary Bank: HDFC Bank Corporate CMS</div>
-          </div>
-        </div>
-      </form>
+function Field({ label, defaultValue }: { label: string; defaultValue: string }) {
+  return (
+    <div className="space-y-1.5">
+      <Label className="t-label text-pp-text">{label}</Label>
+      <Input defaultValue={defaultValue} />
     </div>
   );
 }

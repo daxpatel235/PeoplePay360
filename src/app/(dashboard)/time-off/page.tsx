@@ -1,5 +1,5 @@
 import { TimeOffView } from "@/components/views/TimeOffView";
 
-export default function TimeOffPage() {
+export default function Page() {
   return <TimeOffView />;
 }

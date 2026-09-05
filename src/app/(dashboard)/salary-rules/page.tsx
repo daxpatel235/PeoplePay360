@@ -1,5 +1,5 @@
 import { SalaryRulesView } from "@/components/views/SalaryRulesView";
 
-export default function SalaryRulesPage() {
+export default function Page() {
   return <SalaryRulesView />;
 }

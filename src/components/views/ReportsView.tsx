@@ -1,182 +1,137 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import {
-  TrendingUp,
-  Download,
-  Calendar,
-  PieChart as PieChartIcon,
-  BarChart3,
-  FileSpreadsheet,
-} from "lucide-react";
-import {
+  BarChart,
+  Bar,
+  LineChart,
+  Line,
   PieChart,
   Pie,
   Cell,
-  Tooltip,
-  ResponsiveContainer,
-  BarChart,
-  Bar,
   XAxis,
   YAxis,
+  Tooltip,
+  ResponsiveContainer,
   CartesianGrid,
+  Legend,
 } from "recharts";
-import { formatINR } from "@/lib/utils";
+import { Download } from "lucide-react";
+import { FINANCIAL_TRENDS, INITIAL_EMPLOYEES } from "@/data/mock-data";
+import { PageShell, PageHeader, Section, KpiCard } from "@/components/erp";
+import { Button } from "@/components/ui/button";
+import { formatINR, formatINRCompact } from "@/lib/utils";
+import { toast } from "sonner";
 
-const DEPT_DATA = [
-  { name: "Engineering", count: 48, cost: 3420000, color: "#d2bbff" },
-  { name: "Sales", count: 32, cost: 2280000, color: "#b4c5ff" },
-  { name: "Operations", count: 24, cost: 1710000, color: "#68dba9" },
-  { name: "Finance", count: 14, cost: 990000, color: "#958da1" },
-  { name: "HR", count: 10, cost: 710000, color: "#7c3aed" },
-];
-
-const TAX_POOL_DATA = [
-  { category: "Employee PF (EPFO)", amount: 256000 },
-  { category: "Employer PF + EPS", amount: 256000 },
-  { category: "Professional Tax (PT)", amount: 25600 },
-  { category: "TDS Withholding (ITD)", amount: 452400 },
-  { category: "ESIC Health Pool", amount: 42000 },
-];
+const AXIS = { fontSize: 12, fill: "#6B6B6B" };
+const TOOLTIP = {
+  contentStyle: {
+    fontSize: 12,
+    borderRadius: 6,
+    border: "1px solid #D9D9D9",
+    boxShadow: "none",
+  },
+};
+const PIE_COLORS = ["#714B67", "#1976D2", "#2E7D32", "#ED6C02", "#8A8A8A", "#5F3F56"];
 
 export function ReportsView() {
-  const [downloadMsg, setDownloadMsg] = useState<string | null>(null);
+  const trend = FINANCIAL_TRENDS.map((d) => ({
+    month: d.month,
+    Gross: Math.round(d.gross / 100000),
+    Net: Math.round(d.net / 100000),
+  }));
 
-  const handleDownloadPack = () => {
-    setDownloadMsg("Generating Executive Audit Pack (PDF + XLSX)...");
-    setTimeout(() => {
-      setDownloadMsg("Report pack generated successfully.");
-      setTimeout(() => setDownloadMsg(null), 3000);
-    }, 1200);
-  };
+  const byDept = Object.entries(
+    INITIAL_EMPLOYEES.reduce<Record<string, number>>((acc, e) => {
+      acc[e.department] = (acc[e.department] ?? 0) + 1;
+      return acc;
+    }, {})
+  ).map(([name, value]) => ({ name, value }));
+
+  const costByDept = Object.entries(
+    INITIAL_EMPLOYEES.reduce<Record<string, number>>((acc, e) => {
+      acc[e.department] = (acc[e.department] ?? 0) + e.ctcAnnual;
+      return acc;
+    }, {})
+  ).map(([name, value]) => ({ name, Cost: Math.round(value / 100000) }));
+
+  const totalCtc = INITIAL_EMPLOYEES.reduce((s, e) => s + e.ctcAnnual, 0);
 
   return (
-    <div className="flex flex-col w-full p-2xl gap-2xl font-body-md text-on-surface animate-in fade-in duration-200">
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-lg bg-surface-container-low p-lg border border-outline-variant/40 shadow-sm">
-        <div className="space-y-xs">
-          <div className="flex items-center gap-xs">
-            <span className="w-2 h-2 rounded-full bg-primary" />
-            <span className="text-caption font-caption text-primary uppercase font-mono-tabular font-bold tracking-wider">
-              FINANCIAL INTELLIGENCE // EXECUTIVE REPORT PACK
-            </span>
-          </div>
-          <h1 className="font-headline-lg text-headline-lg text-on-surface font-bold tracking-tight">
-            Workforce Cost &amp; Statutory Analytics
-          </h1>
-          <p className="font-body-md text-body-md text-on-surface-variant">
-            Comprehensive business unit allocation, tax pool contributions, and employer liability telemetry.
-          </p>
-        </div>
+    <PageShell>
+      <PageHeader
+        title="Reports"
+        description="Payroll cost analysis and workforce distribution."
+        actions={
+          <Button variant="outline" onClick={() => toast.success("Report exported")}>
+            <Download className="h-4 w-4" /> Export
+          </Button>
+        }
+      />
 
-        <button
-          type="button"
-          onClick={handleDownloadPack}
-          className="h-row-h-dense px-lg bg-primary-container text-on-primary-container hover:bg-primary-container/90 text-label-md font-bold flex items-center gap-xs transition-colors shadow-sm"
-        >
-          <Download className="w-4 h-4" />
-          <span>Export FY26 Tax &amp; Audit Pack</span>
-        </button>
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <KpiCard label="Annual CTC" value={formatINRCompact(totalCtc)} />
+        <KpiCard label="Avg CTC / Employee" value={formatINRCompact(Math.round(totalCtc / INITIAL_EMPLOYEES.length))} />
+        <KpiCard label="Headcount" value={INITIAL_EMPLOYEES.length} />
+        <KpiCard label="Departments" value={byDept.length} />
       </div>
 
-      {downloadMsg && (
-        <div className="p-sm bg-tertiary-container/30 border border-tertiary text-tertiary font-bold text-caption shadow-sm">
-          {downloadMsg}
-        </div>
-      )}
-
-      {/* Dual Recharts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-xl">
-        {/* Chart 1: Department Cost Allocation */}
-        <div className="bg-surface-container-low border border-outline-variant/40 p-lg shadow-sm space-y-md">
-          <div className="flex items-center justify-between border-b border-outline-variant/30 pb-xs">
-            <div>
-              <h3 className="font-headline-sm font-bold text-on-surface">Department Monthly Budget</h3>
-              <p className="text-caption text-outline">₹91.24L Total Monthly CTC Allocation</p>
-            </div>
-            <PieChartIcon className="w-4 h-4 text-primary" />
+      <div className="grid gap-5 lg:grid-cols-2">
+        <Section title="Payroll Trend (Rs Lakh)">
+          <div className="rounded-md border border-pp-border-light bg-card p-4">
+            <ResponsiveContainer width="100%" height={240}>
+              <LineChart data={trend} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="#E8E8E8" vertical={false} />
+                <XAxis dataKey="month" tick={AXIS} axisLine={{ stroke: "#D9D9D9" }} tickLine={false} />
+                <YAxis tick={AXIS} axisLine={false} tickLine={false} />
+                <Tooltip {...TOOLTIP} />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Line type="monotone" dataKey="Gross" stroke="var(--chart-1)" strokeWidth={2} dot={false} />
+                <Line type="monotone" dataKey="Net" stroke="var(--chart-2)" strokeWidth={2} dot={false} />
+              </LineChart>
+            </ResponsiveContainer>
           </div>
+        </Section>
 
-          <div className="h-64 w-full flex items-center justify-center">
-            <ResponsiveContainer width="100%" height="100%">
+        <Section title="Headcount by Department">
+          <div className="rounded-md border border-pp-border-light bg-card p-4">
+            <ResponsiveContainer width="100%" height={240}>
               <PieChart>
                 <Pie
-                  data={DEPT_DATA}
-                  dataKey="cost"
+                  data={byDept}
+                  dataKey="value"
                   nameKey="name"
                   cx="50%"
                   cy="50%"
-                  outerRadius={90}
                   innerRadius={50}
-                  paddingAngle={3}
+                  outerRadius={85}
+                  paddingAngle={2}
                 >
-                  {DEPT_DATA.map((entry) => (
-                    <Cell key={entry.name} fill={entry.color} />
+                  {byDept.map((_, i) => (
+                    <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
                   ))}
                 </Pie>
-                <Tooltip
-                  formatter={(val: any) => formatINR(Number(val) || 0)}
-                  contentStyle={{ backgroundColor: "#171f33", borderColor: "#4a4455", color: "#dae2fd" }}
-                />
+                <Tooltip {...TOOLTIP} />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
               </PieChart>
             </ResponsiveContainer>
           </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-xs pt-xs border-t border-outline-variant/20 text-caption font-caption">
-            {DEPT_DATA.map((d) => (
-              <div key={d.name} className="flex items-center gap-xs">
-                <span className="w-2.5 h-2.5 shrink-0" style={{ backgroundColor: d.color }} />
-                <span className="text-outline truncate">
-                  {d.name} ({d.count})
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Chart 2: Statutory Pools */}
-        <div className="bg-surface-container-low border border-outline-variant/40 p-lg shadow-sm space-y-md">
-          <div className="flex items-center justify-between border-b border-outline-variant/30 pb-xs">
-            <div>
-              <h3 className="font-headline-sm font-bold text-on-surface">Statutory Liability Pools</h3>
-              <p className="text-caption text-outline">EPFO, PT, and Income Tax TDS Withholdings</p>
-            </div>
-            <BarChart3 className="w-4 h-4 text-tertiary" />
-          </div>
-
-          <div className="h-64 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={TAX_POOL_DATA} layout="vertical" margin={{ top: 10, right: 20, left: 40, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#2d3449" horizontal={false} />
-                <XAxis
-                  type="number"
-                  stroke="#958da1"
-                  fontSize={10}
-                  tickFormatter={(v) => `₹${(v / 1000).toFixed(0)}k`}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="category"
-                  stroke="#958da1"
-                  fontSize={10}
-                  width={110}
-                  tickLine={false}
-                />
-                <Tooltip
-                  formatter={(val: any) => formatINR(Number(val) || 0)}
-                  contentStyle={{ backgroundColor: "#171f33", borderColor: "#4a4455", color: "#dae2fd" }}
-                />
-                <Bar dataKey="amount" fill="#68dba9" radius={[0, 4, 4, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-
-          <div className="flex items-center justify-between text-caption font-mono-tabular text-outline pt-xs border-t border-outline-variant/20">
-            <span>Total Monthly Statutory Escrow:</span>
-            <span className="text-tertiary font-bold text-body-md">₹10,32,000</span>
-          </div>
-        </div>
+        </Section>
       </div>
-    </div>
+
+      <Section title="Annual Cost by Department (Rs Lakh)">
+        <div className="rounded-md border border-pp-border-light bg-card p-4">
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart data={costByDept} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
+              <CartesianGrid strokeDasharray="3 3" stroke="#E8E8E8" vertical={false} />
+              <XAxis dataKey="name" tick={AXIS} axisLine={{ stroke: "#D9D9D9" }} tickLine={false} />
+              <YAxis tick={AXIS} axisLine={false} tickLine={false} />
+              <Tooltip {...TOOLTIP} />
+              <Bar dataKey="Cost" fill="var(--chart-1)" radius={[3, 3, 0, 0]} />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </Section>
+    </PageShell>
   );
 }

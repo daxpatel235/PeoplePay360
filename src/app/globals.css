@@ -1,290 +1,207 @@
 @import "tailwindcss";
+@import "tw-animate-css";
 
-@theme {
-  --color-on-surface-variant: var(--t-on-surface-variant);
-  --color-on-tertiary-container: var(--t-on-tertiary-container);
-  --color-on-secondary-container: var(--t-on-secondary-container);
-  --color-tertiary-fixed-dim: var(--t-tertiary);
-  --color-outline-variant: var(--t-outline-variant);
-  --color-secondary-fixed-dim: var(--t-secondary);
-  --color-on-tertiary: var(--t-on-tertiary);
-  --color-on-tertiary-fixed-variant: var(--t-tertiary-container);
-  --color-inverse-surface: var(--t-on-surface);
-  --color-primary-container: var(--t-primary-container);
-  --color-on-tertiary-fixed: var(--t-on-tertiary);
-  --color-on-background: var(--t-on-surface);
-  --color-error: #ffb4ab;
-  --color-on-secondary-fixed-variant: var(--t-secondary-container);
-  --color-on-secondary-fixed: var(--t-on-secondary);
-  --color-tertiary-container: var(--t-tertiary-container);
-  --color-secondary-fixed: var(--t-secondary-container);
-  --color-on-primary-fixed: var(--t-on-primary);
-  --color-surface-container-high: var(--t-surface-container-high);
-  --color-surface-dim: var(--t-surface);
-  --color-on-primary: var(--t-on-primary);
-  --color-on-error-container: #ffdad6;
-  --color-background: var(--t-surface);
-  --color-outline: var(--t-outline);
-  --color-surface-container-lowest: var(--t-surface-container-lowest);
-  --color-primary: var(--t-primary);
-  --color-primary-fixed-dim: var(--t-primary);
-  --color-surface: var(--t-surface);
-  --color-surface-container-highest: var(--t-surface-container-highest);
-  --color-tertiary-fixed: var(--t-tertiary);
-  --color-on-secondary: var(--t-on-secondary);
-  --color-on-error: #690005;
-  --color-tertiary: var(--t-tertiary);
-  --color-secondary-container: var(--t-secondary-container);
-  --color-inverse-on-surface: var(--t-surface-container-high);
-  --color-surface-container: var(--t-surface-container);
-  --color-on-primary-fixed-variant: var(--t-primary-container);
-  --color-surface-bright: var(--t-surface-container-highest);
-  --color-on-surface: var(--t-on-surface);
-  --color-secondary: var(--t-secondary);
-  --color-primary-fixed: var(--t-primary-container);
-  --color-inverse-primary: var(--t-primary-container);
-  --color-on-primary-container: var(--t-on-primary-container);
-  --color-error-container: #93000a;
-  --color-surface-tint: var(--t-primary);
-  --color-surface-container-low: var(--t-surface-container-low);
-  --color-surface-variant: var(--t-surface-container-highest);
-
-  --spacing-row-h-dense: var(--d-row-h-dense);
-  --spacing-header-h: var(--d-header-h);
-  --spacing-sidebar-w: 260px;
-  --spacing-gutter: var(--d-gutter);
-  --spacing-xs: var(--d-xs);
-  --spacing-sm: var(--d-sm);
-  --spacing-md: var(--d-md);
-  --spacing-lg: var(--d-lg);
-  --spacing-xl: var(--d-xl);
-  --spacing-2xl: var(--d-2xl);
-  --spacing-3xl: var(--d-3xl);
-  --spacing-4xl: var(--d-4xl);
-  --spacing-row-h-default: var(--d-row-h-default);
-}
+@custom-variant dark (&:is(.dark *));
 
 /*
-  Runtime theme tokens (--t-*): overridden in JS by ThemeProvider when the
-  user picks an accent palette / light-dark mode. Defaults below = the
-  original violet dark theme, so the app looks identical before hydration.
+  PeoplePay360 — professional ERP design system.
+  Light, compact, information-dense. No gradients, restrained rounding.
 */
 :root {
-  --t-on-surface-variant: #ccc3d8;
-  --t-on-tertiary-container: #88fbc6;
-  --t-on-secondary-container: #cdd7ff;
-  --t-outline-variant: #4a4455;
-  --t-on-tertiary: #003825;
-  --t-primary-container: #7c3aed;
-  --t-on-secondary: #002a78;
-  --t-tertiary-container: #007551;
-  --t-on-primary: #3f008e;
-  --t-surface-container-high: #222a3d;
-  --t-surface: #0b1326;
-  --t-outline: #958da1;
-  --t-surface-container-lowest: #060e20;
-  --t-primary: #d2bbff;
-  --t-surface-container-highest: #2d3449;
-  --t-tertiary: #68dba9;
-  --t-secondary-container: #0053db;
-  --t-surface-container: #171f33;
-  --t-on-surface: #dae2fd;
-  --t-secondary: #b4c5ff;
-  --t-on-primary-container: #ede0ff;
-  --t-surface-container-low: #131b2e;
+  /* Brand */
+  --pp-primary: #714B67;
+  --pp-primary-hover: #5F3F56;
+  --pp-primary-light: #F3EDF1;
 
-  /* Density tokens (--d-*): "comfortable" is the new default; "compact"
-     preserves the original dense ERP feel as an opt-in in Settings. */
-  --d-row-h-dense: 40px;
-  --d-row-h-default: 52px;
-  --d-header-h: 64px;
-  --d-gutter: 20px;
-  --d-xs: 4px;
-  --d-sm: 10px;
-  --d-md: 14px;
-  --d-lg: 20px;
-  --d-xl: 24px;
-  --d-2xl: 28px;
-  --d-3xl: 36px;
-  --d-4xl: 52px;
+  /* Surfaces */
+  --pp-app-bg: #F7F7F7;
+  --pp-surface: #FFFFFF;
+
+  /* Text */
+  --pp-text: #212121;
+  --pp-text-secondary: #6B6B6B;
+  --pp-text-muted: #8A8A8A;
+
+  /* Borders */
+  --pp-border: #D9D9D9;
+  --pp-border-light: #E8E8E8;
+
+  /* Status */
+  --pp-success: #2E7D32;
+  --pp-success-bg: #E8F5E9;
+  --pp-warning: #ED6C02;
+  --pp-warning-bg: #FFF4E5;
+  --pp-error: #D32F2F;
+  --pp-error-bg: #FDECEC;
+  --pp-info: #1976D2;
+  --pp-info-bg: #E8F1FB;
+
+  /* Layout metrics */
+  --pp-sidebar-w: 232px;
+  --pp-header-h: 48px;
+  --pp-row-h: 46px;
+
+  /* shadcn token bridge — maps shadcn's API onto the palette above */
+  --radius: 0.375rem; /* 6px */
+  --background: var(--pp-app-bg);
+  --foreground: var(--pp-text);
+  --card: var(--pp-surface);
+  --card-foreground: var(--pp-text);
+  --popover: var(--pp-surface);
+  --popover-foreground: var(--pp-text);
+  --primary: var(--pp-primary);
+  --primary-foreground: #FFFFFF;
+  --secondary: #F1F1F1;
+  --secondary-foreground: var(--pp-text);
+  --muted: #F5F5F5;
+  --muted-foreground: var(--pp-text-secondary);
+  --accent: var(--pp-primary-light);
+  --accent-foreground: var(--pp-primary);
+  --destructive: var(--pp-error);
+  --destructive-foreground: #FFFFFF;
+  --border: var(--pp-border);
+  --input: var(--pp-border);
+  --ring: var(--pp-primary);
+
+  /* Charts — restrained, professional */
+  --chart-1: #714B67;
+  --chart-2: #1976D2;
+  --chart-3: #2E7D32;
+  --chart-4: #ED6C02;
+  --chart-5: #8A8A8A;
+
+  --sidebar: var(--pp-surface);
+  --sidebar-foreground: var(--pp-text);
+  --sidebar-primary: var(--pp-primary);
+  --sidebar-primary-foreground: #FFFFFF;
+  --sidebar-accent: var(--pp-primary-light);
+  --sidebar-accent-foreground: var(--pp-primary);
+  --sidebar-border: var(--pp-border-light);
+  --sidebar-ring: var(--pp-primary);
 }
 
-:root[data-density="compact"] {
-  --d-row-h-dense: 36px;
-  --d-row-h-default: 44px;
-  --d-header-h: 56px;
-  --d-gutter: 16px;
-  --d-xs: 4px;
-  --d-sm: 8px;
-  --d-md: 12px;
-  --d-lg: 16px;
-  --d-xl: 20px;
-  --d-2xl: 24px;
-  --d-3xl: 32px;
-  --d-4xl: 48px;
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* Semantic aliases used across views */
+  --color-pp-primary: var(--pp-primary);
+  --color-pp-primary-hover: var(--pp-primary-hover);
+  --color-pp-primary-light: var(--pp-primary-light);
+  --color-pp-text: var(--pp-text);
+  --color-pp-text-secondary: var(--pp-text-secondary);
+  --color-pp-text-muted: var(--pp-text-muted);
+  --color-pp-border: var(--pp-border);
+  --color-pp-border-light: var(--pp-border-light);
+  --color-pp-success: var(--pp-success);
+  --color-pp-success-bg: var(--pp-success-bg);
+  --color-pp-warning: var(--pp-warning);
+  --color-pp-warning-bg: var(--pp-warning-bg);
+  --color-pp-error: var(--pp-error);
+  --color-pp-error-bg: var(--pp-error-bg);
+  --color-pp-info: var(--pp-info);
+  --color-pp-info-bg: var(--pp-info-bg);
+  --color-pp-surface: var(--pp-surface);
+  --color-pp-app-bg: var(--pp-app-bg);
+
+  --spacing-sidebar-w: var(--pp-sidebar-w);
+  --spacing-header-h: var(--pp-header-h);
+  --spacing-row-h: var(--pp-row-h);
+
+  --radius-sm: calc(var(--radius) - 2px);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 2px);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
 
 @layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
   html, body {
     margin: 0;
     padding: 0;
-    background-color: var(--color-background);
-    color: var(--color-on-surface);
-    font-family: var(--font-geist-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
 
-  html {
-    transition: background-color 0.2s ease;
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 400;
+    -webkit-font-smoothing: antialiased;
   }
 
-  /* Custom modern thin scrollbars */
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-  ::-webkit-scrollbar-track {
-    background: var(--color-surface);
-  }
+  /* Thin, unobtrusive scrollbars */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
   ::-webkit-scrollbar-thumb {
-    background: var(--color-surface-container-highest);
-    border-radius: 3px;
+    background: #CFCFCF;
+    border-radius: 5px;
+    border: 2px solid var(--pp-app-bg);
   }
-  ::-webkit-scrollbar-thumb:hover {
-    background: var(--color-outline-variant);
-  }
+  ::-webkit-scrollbar-thumb:hover { background: #B5B5B5; }
 }
 
-/* Specific enterprise typography utilities */
-.font-mono-tabular {
-  font-family: var(--font-geist-mono), monospace;
-  font-feature-settings: "tnum";
+/*
+  Typography scale (per design spec).
+  Applied as utility classes so views read declaratively.
+*/
+.t-page-title    { font-size: 24px; line-height: 32px; font-weight: 600; letter-spacing: -0.01em; }
+.t-section-title { font-size: 18px; line-height: 24px; font-weight: 600; }
+.t-subsection    { font-size: 15px; line-height: 22px; font-weight: 600; }
+.t-body          { font-size: 14px; line-height: 20px; font-weight: 400; }
+.t-secondary     { font-size: 13px; line-height: 18px; font-weight: 400; }
+.t-table         { font-size: 13px; line-height: 18px; font-weight: 400; }
+.t-table-head    { font-size: 12px; line-height: 16px; font-weight: 600; }
+.t-label         { font-size: 13px; line-height: 18px; font-weight: 500; }
+.t-input         { font-size: 14px; line-height: 20px; font-weight: 400; }
+.t-button        { font-size: 14px; line-height: 20px; font-weight: 500; }
+.t-meta          { font-size: 12px; line-height: 16px; font-weight: 400; }
+.t-kpi           { font-size: 26px; line-height: 32px; font-weight: 600; letter-spacing: -0.02em; }
+
+/* Tabular figures for all numeric/monetary columns */
+.num {
   font-variant-numeric: tabular-nums;
-}
-
-.font-display {
-  font-family: var(--font-space-grotesk), sans-serif;
-  letter-spacing: -0.03em;
-  font-weight: 700;
-}
-
-.font-headline-lg {
-  font-family: var(--font-space-grotesk), sans-serif;
-  letter-spacing: -0.02em;
-  font-weight: 700;
-}
-
-.font-headline-md {
-  font-family: var(--font-space-grotesk), sans-serif;
-  letter-spacing: -0.015em;
-  font-weight: 600;
-}
-
-.font-headline-sm {
-  font-family: var(--font-space-grotesk), sans-serif;
-  letter-spacing: -0.01em;
-  font-weight: 600;
-}
-
-.font-mono-metric {
-  font-family: var(--font-space-grotesk), monospace;
-  letter-spacing: -0.02em;
-  font-weight: 700;
-}
-
-.font-caption {
-  font-size: 11px;
-  line-height: 14px;
-  letter-spacing: 0.04em;
-}
-
-.font-label-md {
-  font-size: 12px;
-  line-height: 16px;
-  letter-spacing: 0.02em;
-}
-
-.font-body-md {
-  font-size: 13px;
-  line-height: 18px;
-}
-
-.font-body-md-strong {
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 600;
-}
-
-.font-body-lg {
-  font-size: 15px;
-  line-height: 22px;
-}
-
-.text-mono-metric {
-  font-size: 22px;
-  line-height: 28px;
-}
-
-.text-headline-lg {
-  font-size: 24px;
-  line-height: 30px;
-}
-
-.text-headline-md {
-  font-size: 18px;
-  line-height: 24px;
-}
-
-.text-headline-sm {
-  font-size: 15px;
-  line-height: 20px;
-}
-
-.text-display {
-  font-size: 32px;
-  line-height: 38px;
-}
-
-.text-caption {
-  font-size: 11px;
-  line-height: 14px;
-}
-
-.text-label-md {
-  font-size: 12px;
-  line-height: 16px;
-}
-
-.text-body-md {
-  font-size: 13px;
-  line-height: 18px;
-}
-
-.text-body-md-strong {
-  font-size: 13px;
-  line-height: 18px;
-  font-weight: 600;
-}
-
-.text-mono-tabular {
-  font-size: 13px;
-  line-height: 18px;
+  font-feature-settings: "tnum";
 }
 
 /* Printable payslip styles */
 @media print {
-  body {
-    background: #ffffff !important;
-    color: #0f172a !important;
-  }
-  aside, header, .no-print {
-    display: none !important;
-  }
-  .print-only {
-    display: block !important;
-  }
-  .print-container {
-    width: 100% !important;
-    padding: 0 !important;
-    margin: 0 !important;
-  }
+  body { background: #ffffff !important; color: #212121 !important; }
+  aside, header, .no-print { display: none !important; }
+  .print-only { display: block !important; }
+  .print-container { width: 100% !important; padding: 0 !important; margin: 0 !important; }
 }

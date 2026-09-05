@@ -23,8 +23,10 @@ export type Permission =
   | "attendance:edit"
   | "timeoff:view"
   | "timeoff:approve"
+  | "timeoff:manage"
   | "salary:view"
   | "salary:edit"
+  | "audit:view"
   | "payrun:view"
   | "payrun:run"
   | "payrun:approve"
@@ -32,6 +34,7 @@ export type Permission =
   | "payslip:generate"
   | "payment:view"
   | "payment:disburse"
+  | "dashboard:view"
   | "reports:view"
   | "settings:manage-users"
   | "roles:manage"
@@ -52,8 +55,21 @@ const PERMISSION_MAP: Record<Permission, string[]> = {
   "attendance:edit": ["attendance:create", "attendance:update"],
   "timeoff:view": ["timeoff:read"],
   "timeoff:approve": ["timeoff:approve"],
-  "salary:view": ["salary_structure:read", "salary_rule:read"],
-  "salary:edit": ["salary_structure:update", "salary_rule:update"],
+  "timeoff:manage": ["timeoff:create", "timeoff:update"],
+  // Both salary screens list structures first (/salary-structures) and read
+  // rules through that structure, so structure:read is the one that actually
+  // gates them. Accepting salary_rule:read as an alternative would show the
+  // pages to a user whose very first request 403s.
+  "salary:view": ["salary_structure:read"],
+  // Create is listed alongside update: a user holding only the create half
+  // still needs the "New ..." affordance to appear.
+  "salary:edit": [
+    "salary_structure:create",
+    "salary_structure:update",
+    "salary_rule:create",
+    "salary_rule:update",
+  ],
+  "audit:view": ["audit:read"],
   "payrun:view": ["payrun:read"],
   "payrun:run": ["payrun:create", "payrun:compute"],
   "payrun:approve": ["payrun:validate"],
@@ -61,7 +77,12 @@ const PERMISSION_MAP: Record<Permission, string[]> = {
   "payslip:generate": ["payslip:create"],
   "payment:view": ["payment:read"],
   "payment:disburse": ["payrun:pay", "payment:update"],
-  "reports:view": ["report:read", "dashboard:read"],
+  // Two separate screens backed by two separate endpoints, so they are two
+  // separate capabilities. Mapping both onto one key meant revoking just
+  // ONE of the codes left both nav items visible while one of the two
+  // endpoints returned 403.
+  "dashboard:view": ["dashboard:read"],
+  "reports:view": ["report:read"],
   "settings:manage-users": ["user:manage"],
   "roles:manage": ["role:manage"],
   "own:profile": ["own:profile:read"],

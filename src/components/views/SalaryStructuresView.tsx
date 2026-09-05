@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
-import { INITIAL_SALARY_STRUCTURE } from "@/data/mock-data";
-import { RuleDefinition, SalaryStructure } from "@/types";
+import { toast } from "sonner";
+import { api, ApiError } from "@/lib/api";
+import type { Page, SalaryRuleRead, SalaryStructureRead } from "@/types/api";
 import { PageShell, PageHeader, Section, DataTable, KpiCard } from "@/components/erp";
 import type { Column } from "@/components/erp";
 import { Button } from "@/components/ui/button";
@@ -27,32 +28,25 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/AuthContext";
 import { formatINR } from "@/lib/utils";
-import { toast } from "sonner";
 
 /**
  * Defaults mirror the payroll engine's seeded rule set
  * (backend/app/seed/__main__.py) so a structure created here computes the
- * same way a payrun would.
+ * same way a payrun would. Percentages and formulas are sent to the backend
+ * as real rules - the engine evaluates them at payrun time, so the preview
+ * below is an illustration at the given base wage, not a stored amount.
  */
 const EMPTY_STRUCTURE_DRAFT = {
   name: "",
   code: "",
-  schedule: "Standard 40h/week (Mon-Fri)",
   currency: "INR",
   baseWage: "",
-  // Earnings
   hraPct: "40",
   transportAmount: "3000",
   specialPct: "15",
-  // Deductions
   pfPct: "12",
   pfCap: "1800",
   profTax: "200",
-  tdsPct: "10",
-  tdsExemption: "75000",
-  // Employer contributions - part of CTC but not of net pay
-  employerPfPct: "12",
-  gratuityPct: "4.81",
 };
 
 type StructureDraft = typeof EMPTY_STRUCTURE_DRAFT;
@@ -62,10 +56,7 @@ const num = (v: string) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-/**
- * Single source of truth for the sheet: the live preview and the rules
- * written on submit both come from here, so what you see is what you get.
- */
+/** Illustrative monthly breakdown at the entered base wage. */
 function computeStructure(draft: StructureDraft) {
   const basic = num(draft.baseWage);
   const hra = Math.round((basic * num(draft.hraPct)) / 100);
@@ -75,122 +66,182 @@ function computeStructure(draft: StructureDraft) {
 
   const pf = Math.min(Math.round((basic * num(draft.pfPct)) / 100), num(draft.pfCap));
   const profTax = num(draft.profTax);
-  const tds = Math.max(Math.round(((gross - num(draft.tdsExemption)) * num(draft.tdsPct)) / 100), 0);
-  const deductions = pf + profTax + tds;
+  const deductions = pf + profTax;
 
-  const employerPf = Math.min(Math.round((basic * num(draft.employerPfPct)) / 100), num(draft.pfCap));
-  const gratuity = Math.round((basic * num(draft.gratuityPct)) / 100);
-
-  return {
-    basic,
-    hra,
-    transport,
-    special,
-    gross,
-    pf,
-    profTax,
-    tds,
-    deductions,
-    net: gross - deductions,
-    employerPf,
-    gratuity,
-    /** CTC is gross plus what the employer pays on top, not net. */
-    monthlyCtc: gross + employerPf + gratuity,
-    annualCtc: (gross + employerPf + gratuity) * 12,
-  };
+  return { basic, hra, transport, special, gross, pf, profTax, deductions, net: gross - deductions };
 }
 
-function buildRules(draft: StructureDraft, c: ReturnType<typeof computeStructure>) {
-  const stamp = Date.now();
-  const earningsRules: RuleDefinition[] = [
+/**
+ * The rule set posted with a new structure.
+ *
+ * Sequence, category and computation_type match the backend enums
+ * (RuleCategory / ComputationType); the engine runs rules in sequence order
+ * and resolves GROSS/NET from the formulas, exactly as the seeded structure
+ * does. BASIC is a formula so it prorates by worked days.
+ */
+function buildRules(draft: StructureDraft) {
+  return [
     {
-      id: `RULE-EARN-BASIC-${stamp}`,
       name: "Basic Salary",
       code: "BASIC",
-      type: "earning",
-      paradigm: "Anchor",
-      logicDescription: "Fixed Base - Direct Variable",
-      taxClassification: "Fully Taxable",
-      computedAmount: c.basic,
+      category: "BASIC",
+      sequence: 10,
+      computation_type: "FORMULA",
+      formula: "monthly_wage * (worked_days / working_days)",
+      taxable: true,
+      contributes_to_gross: true,
+      contributes_to_net: true,
     },
     {
-      id: `RULE-EARN-HRA-${stamp}`,
-      name: "House Rent Allowance (HRA)",
+      name: "House Rent Allowance",
       code: "HRA",
-      type: "earning",
-      paradigm: "Percentage",
-      logicDescription: `${draft.hraPct}% of BASIC`,
-      taxClassification: "Partial Exemption",
-      computedAmount: c.hra,
+      category: "ALLOWANCE",
+      sequence: 20,
+      computation_type: "PERCENTAGE",
+      percentage: draft.hraPct,
+      percentage_base: "basic",
+      taxable: true,
+      contributes_to_gross: true,
+      contributes_to_net: true,
     },
     {
-      id: `RULE-EARN-TRA-${stamp}`,
       name: "Transport Allowance",
-      code: "TRA",
-      type: "earning",
-      paradigm: "Fixed Amount",
-      logicDescription: `Flat Nominal ${formatINR(c.transport)}`,
-      taxClassification: "Fully Taxable",
-      computedAmount: c.transport,
+      code: "TRANSPORT",
+      category: "ALLOWANCE",
+      sequence: 30,
+      computation_type: "FIXED",
+      amount: draft.transportAmount,
+      taxable: true,
+      contributes_to_gross: true,
+      contributes_to_net: true,
     },
     {
-      id: `RULE-EARN-SPEC-${stamp}`,
       name: "Special Allowance",
-      code: "SPEC",
-      type: "earning",
-      paradigm: "Formula",
-      logicDescription: `(BASIC * ${(num(draft.specialPct) / 100).toFixed(2)})`,
-      taxClassification: "Fully Taxable",
-      computedAmount: c.special,
-    },
-  ];
-
-  const deductionRules: RuleDefinition[] = [
-    {
-      id: `RULE-DED-PF-${stamp}`,
-      name: "Provident Fund (PF)",
-      code: "PF_EMP",
-      type: "deduction",
-      paradigm: "Formula",
-      logicDescription: `${draft.pfPct}% BASIC (Capped ${formatINR(num(draft.pfCap))})`,
-      statuteAuthority: "EPFO India",
-      computedAmount: c.pf,
+      code: "SPECIAL",
+      category: "ALLOWANCE",
+      sequence: 40,
+      computation_type: "PERCENTAGE",
+      percentage: draft.specialPct,
+      percentage_base: "basic",
+      taxable: true,
+      contributes_to_gross: true,
+      contributes_to_net: true,
     },
     {
-      id: `RULE-DED-PT-${stamp}`,
+      name: "Gross Salary",
+      code: "GROSS",
+      category: "GROSS",
+      sequence: 50,
+      computation_type: "FORMULA",
+      formula: "basic + hra + transport + special",
+      taxable: false,
+      contributes_to_gross: false,
+      contributes_to_net: true,
+    },
+    {
+      name: "Provident Fund",
+      code: "PF",
+      category: "DEDUCTION",
+      sequence: 60,
+      computation_type: "FORMULA",
+      formula: `min(basic * ${num(draft.pfPct) / 100}, ${num(draft.pfCap)})`,
+      taxable: false,
+      contributes_to_gross: false,
+      contributes_to_net: true,
+    },
+    {
       name: "Professional Tax",
       code: "PROF_TAX",
-      type: "deduction",
-      paradigm: "Slab Table",
-      logicDescription: "State Slab",
-      statuteAuthority: "State Rev",
-      computedAmount: c.profTax,
+      category: "DEDUCTION",
+      sequence: 70,
+      computation_type: "FIXED",
+      amount: draft.profTax,
+      taxable: false,
+      contributes_to_gross: false,
+      contributes_to_net: true,
     },
     {
-      id: `RULE-DED-TDS-${stamp}`,
-      name: "Income Tax (TDS)",
-      code: "TDS",
-      type: "deduction",
-      paradigm: "Dynamic Engine",
-      logicDescription: `${draft.tdsPct}% on GROSS above ${formatINR(num(draft.tdsExemption))}`,
-      statuteAuthority: "ITD 192B",
-      computedAmount: c.tds,
+      name: "Net Salary",
+      code: "NET",
+      category: "NET",
+      sequence: 80,
+      computation_type: "FORMULA",
+      formula: "gross - pf - prof_tax",
+      taxable: false,
+      contributes_to_gross: false,
+      contributes_to_net: false,
     },
   ];
-
-  return { earningsRules, deductionRules };
 }
+
+/** Human-readable summary of how a persisted rule computes. */
+function describeRule(rule: SalaryRuleRead): string {
+  switch (rule.computation_type) {
+    case "FIXED":
+      return formatINR(Number(rule.amount ?? 0));
+    case "PERCENTAGE":
+      return `${Number(rule.percentage ?? 0)}% of ${rule.percentage_base ?? "basic"}`;
+    case "FORMULA":
+      return rule.formula ?? "-";
+    default:
+      return rule.computation_type;
+  }
+}
+
+const EARNING_CATEGORIES = new Set(["BASIC", "ALLOWANCE", "GROSS"]);
 
 export function SalaryStructuresView() {
   const { can } = useAuth();
   const canEdit = can("salary:edit");
-  const [structures, setStructures] = useState<SalaryStructure[]>([INITIAL_SALARY_STRUCTURE]);
-  const [structureId, setStructureId] = useState(INITIAL_SALARY_STRUCTURE.id);
-  const structure = structures.find((s) => s.id === structureId) ?? structures[0];
+
+  const [structures, setStructures] = useState<SalaryStructureRead[]>([]);
+  const [structureId, setStructureId] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState("earnings");
+
   const [isOpen, setIsOpen] = useState(false);
   const [draft, setDraft] = useState(EMPTY_STRUCTURE_DRAFT);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitting, setSubmitting] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const data = await api.get<Page<SalaryStructureRead>>("/salary-structures", {
+        page: 1,
+        page_size: 100,
+      });
+      setStructures(data.items);
+      setStructureId((current) =>
+        current && data.items.some((s) => s.id === current)
+          ? current
+          : data.items[0]?.id ?? null
+      );
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to load structures.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      await load();
+    })();
+  }, [load]);
+
+  const structure = useMemo(
+    () => structures.find((s) => s.id === structureId) ?? null,
+    [structures, structureId]
+  );
+
+  const { earnings, deductions } = useMemo(() => {
+    const rules = [...(structure?.rules ?? [])].sort((a, b) => a.sequence - b.sequence);
+    return {
+      earnings: rules.filter((r) => EARNING_CATEGORIES.has(r.category)),
+      deductions: rules.filter((r) => !EARNING_CATEGORIES.has(r.category)),
+    };
+  }, [structure]);
 
   const openSheet = () => {
     setDraft(EMPTY_STRUCTURE_DRAFT);
@@ -200,11 +251,13 @@ export function SalaryStructuresView() {
 
   const preview = computeStructure(draft);
 
-  const submit = () => {
+  const submit = async () => {
     const nextErrors: Record<string, string> = {};
     if (!draft.name.trim()) nextErrors.name = "Structure name is required";
     if (!draft.code.trim()) nextErrors.code = "Code is required";
-    else if (structures.some((s) => s.code.toLowerCase() === draft.code.trim().toLowerCase()))
+    else if (
+      structures.some((s) => s.code.toLowerCase() === draft.code.trim().toLowerCase())
+    )
       nextErrors.code = "A structure with this code already exists";
 
     const wage = Number(draft.baseWage);
@@ -214,10 +267,7 @@ export function SalaryStructuresView() {
     const percentFields: [keyof StructureDraft, string][] = [
       ["hraPct", "HRA %"],
       ["specialPct", "Special allowance %"],
-      ["pfPct", "Employee PF %"],
-      ["tdsPct", "TDS %"],
-      ["employerPfPct", "Employer PF %"],
-      ["gratuityPct", "Gratuity %"],
+      ["pfPct", "Provident fund %"],
     ];
     for (const [field, label] of percentFields) {
       const value = Number(draft[field]);
@@ -229,7 +279,6 @@ export function SalaryStructuresView() {
       ["transportAmount", "Transport allowance"],
       ["pfCap", "PF cap"],
       ["profTax", "Professional tax"],
-      ["tdsExemption", "TDS exemption"],
     ];
     for (const [field, label] of amountFields) {
       const value = Number(draft[field]);
@@ -242,44 +291,56 @@ export function SalaryStructuresView() {
       return;
     }
 
-    const computed = computeStructure(draft);
-    const { earningsRules, deductionRules } = buildRules(draft, computed);
-
-    const newStructure: SalaryStructure = {
-      id: `STR-${draft.code.trim().toUpperCase()}-${Date.now()}`,
-      name: draft.name.trim(),
-      code: draft.code.trim().toUpperCase(),
-      schedule: draft.schedule,
-      currency: draft.currency,
-      revision: "SEC-01 // DRAFT",
-      baseWage: wage,
-      earningsRules,
-      deductionRules,
-    };
-
-    setStructures((prev) => [newStructure, ...prev]);
-    setStructureId(newStructure.id);
-    setIsOpen(false);
-    toast.success(
-      `Structure "${newStructure.name}" created - ${formatINR(computed.annualCtc)} annual CTC`
-    );
+    setSubmitting(true);
+    try {
+      const created = await api.post<SalaryStructureRead>("/salary-structures", {
+        name: draft.name.trim(),
+        code: draft.code.trim().toUpperCase(),
+        currency: draft.currency,
+        active: true,
+        rules: buildRules(draft),
+      });
+      setIsOpen(false);
+      toast.success(`Structure "${created.name}" created with ${created.rule_count} rules.`);
+      await load();
+      setStructureId(created.id);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to create the structure.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const grossEarnings = structure.earningsRules.reduce((s, r) => s + r.computedAmount, 0);
-  const totalDeductions = structure.deductionRules.reduce((s, r) => s + r.computedAmount, 0);
-  const netPay = grossEarnings - totalDeductions;
-
-  const ruleColumns: Column<RuleDefinition>[] = [
-    { key: "code", header: "Code", width: "120px", render: (r) => <span className="num font-medium">{r.code}</span> },
+  const ruleColumns: Column<SalaryRuleRead>[] = [
+    {
+      key: "seq",
+      header: "#",
+      width: "56px",
+      numeric: true,
+      render: (r) => <span className="num text-pp-text-muted">{r.sequence}</span>,
+    },
+    {
+      key: "code",
+      header: "Code",
+      width: "120px",
+      render: (r) => <span className="num font-medium">{r.code}</span>,
+    },
     { key: "name", header: "Component", render: (r) => r.name },
-    { key: "paradigm", header: "Computation", hideBelow: "md", render: (r) => r.paradigm },
+    { key: "category", header: "Category", hideBelow: "md", render: (r) => r.category },
+    {
+      key: "computation",
+      header: "Computation",
+      hideBelow: "md",
+      render: (r) => r.computation_type,
+    },
     {
       key: "logic",
       header: "Logic",
       hideBelow: "lg",
-      render: (r) => <span className="num text-pp-text-secondary">{r.logicDescription}</span>,
+      render: (r) => (
+        <span className="num text-pp-text-secondary">{describeRule(r)}</span>
+      ),
     },
-    { key: "amount", header: "Monthly Amount", numeric: true, render: (r) => formatINR(r.computedAmount) },
   ];
 
   return (
@@ -296,10 +357,13 @@ export function SalaryStructuresView() {
         }
       />
 
-      {structures.length > 1 && (
-        <Select value={structureId} onValueChange={(v) => v && setStructureId(v)}>
-          <SelectTrigger className="w-[260px]">
-            <SelectValue />
+      {structures.length > 0 && (
+        <Select
+          value={structureId ?? undefined}
+          onValueChange={(v) => v && setStructureId(v)}
+        >
+          <SelectTrigger className="w-[280px]">
+            <SelectValue placeholder="Select a structure" />
           </SelectTrigger>
           <SelectContent>
             {structures.map((s) => (
@@ -311,57 +375,69 @@ export function SalaryStructuresView() {
         </Select>
       )}
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <KpiCard label="Base Wage" value={formatINR(structure.baseWage)} hint="Monthly anchor" />
-        <KpiCard label="Gross Earnings" value={formatINR(grossEarnings)} tone="success" />
-        <KpiCard label="Total Deductions" value={formatINR(totalDeductions)} tone="warning" />
-        <KpiCard label="Net Pay" value={formatINR(netPay)} hint="Per month" />
-      </div>
-
-      <div className="rounded-md border border-pp-border-light bg-card p-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Detail label="Structure Name" value={structure.name} />
-          <Detail label="Code" value={structure.code} mono />
-          <Detail label="Schedule" value={structure.schedule} />
-          <Detail label="Currency" value={structure.currency} />
+      {structure === null ? (
+        <div className="rounded-md border border-pp-border-light bg-card p-10 text-center t-secondary text-pp-text-muted">
+          {loading ? "Loading structures..." : "No salary structures yet"}
         </div>
-      </div>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <KpiCard label="Total Rules" value={structure.rule_count} />
+            <KpiCard label="Earnings" value={earnings.length} tone="success" />
+            <KpiCard label="Deductions" value={deductions.length} tone="warning" />
+            <KpiCard
+              label="Status"
+              value={structure.active ? "Active" : "Inactive"}
+              tone={structure.active ? "success" : "default"}
+            />
+          </div>
 
-      <Section title="Salary Components">
-        <Tabs value={tab} onValueChange={(v) => setTab(v ?? "earnings")}>
-          <TabsList>
-            <TabsTrigger value="earnings">
-              Earnings ({structure.earningsRules.length})
-            </TabsTrigger>
-            <TabsTrigger value="deductions">
-              Deductions ({structure.deductionRules.length})
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="earnings" className="mt-3">
-            <DataTable
-              columns={ruleColumns}
-              rows={structure.earningsRules}
-              getRowId={(r) => r.id}
-              emptyMessage="No earning components"
-            />
-          </TabsContent>
-          <TabsContent value="deductions" className="mt-3">
-            <DataTable
-              columns={ruleColumns}
-              rows={structure.deductionRules}
-              getRowId={(r) => r.id}
-              emptyMessage="No deduction components"
-            />
-          </TabsContent>
-        </Tabs>
-      </Section>
+          <div className="rounded-md border border-pp-border-light bg-card p-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Detail label="Structure Name" value={structure.name} />
+              <Detail label="Code" value={structure.code} mono />
+              <Detail label="Currency" value={structure.currency} />
+              <Detail label="Description" value={structure.description ?? "-"} />
+            </div>
+          </div>
+
+          <Section title="Salary Components">
+            <Tabs value={tab} onValueChange={(v) => setTab(v ?? "earnings")}>
+              <TabsList>
+                <TabsTrigger value="earnings">Earnings ({earnings.length})</TabsTrigger>
+                <TabsTrigger value="deductions">
+                  Deductions ({deductions.length})
+                </TabsTrigger>
+              </TabsList>
+              <TabsContent value="earnings" className="mt-3">
+                <DataTable
+                  columns={ruleColumns}
+                  rows={earnings}
+                  getRowId={(r) => r.id}
+                  emptyMessage="No earning components"
+                />
+              </TabsContent>
+              <TabsContent value="deductions" className="mt-3">
+                <DataTable
+                  columns={ruleColumns}
+                  rows={deductions}
+                  getRowId={(r) => r.id}
+                  emptyMessage="No deduction components"
+                />
+              </TabsContent>
+            </Tabs>
+          </Section>
+        </>
+      )}
 
       <Sheet open={isOpen} onOpenChange={setIsOpen}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
           <SheetHeader>
             <SheetTitle>New Structure</SheetTitle>
             <SheetDescription>
-              Create a compensation template to assign to employees.
+              Creates the standard rule set. The payroll engine evaluates these rules
+              at payrun time, so the breakdown below is an illustration at the base
+              wage you enter, not a stored amount.
             </SheetDescription>
           </SheetHeader>
 
@@ -369,7 +445,7 @@ export function SalaryStructuresView() {
             id="structure-form"
             onSubmit={(e) => {
               e.preventDefault();
-              submit();
+              void submit();
             }}
             className="space-y-3 px-4"
           >
@@ -389,12 +465,9 @@ export function SalaryStructuresView() {
                   className="num"
                 />
               </Field>
-              <Field label="Schedule">
-                <Input
-                  value={draft.schedule}
-                  onChange={(e) => setDraft((d) => ({ ...d, schedule: e.target.value }))}
-                />
-              </Field>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Currency">
                 <Select
                   value={draft.currency}
@@ -409,17 +482,17 @@ export function SalaryStructuresView() {
                   </SelectContent>
                 </Select>
               </Field>
+              <Field label="Preview Base Wage" error={errors.baseWage}>
+                <Input
+                  value={draft.baseWage}
+                  onChange={(e) => setDraft((d) => ({ ...d, baseWage: e.target.value }))}
+                  type="number"
+                  min={0}
+                  placeholder="0"
+                  className="num"
+                />
+              </Field>
             </div>
-            <Field label="Base Wage (Basic, monthly)" error={errors.baseWage}>
-              <Input
-                value={draft.baseWage}
-                onChange={(e) => setDraft((d) => ({ ...d, baseWage: e.target.value }))}
-                type="number"
-                min={0}
-                placeholder="0"
-                className="num"
-              />
-            </Field>
 
             <fieldset className="space-y-3 border-t border-pp-border-light pt-4">
               <legend className="t-subsection text-pp-text">Earnings</legend>
@@ -472,48 +545,11 @@ export function SalaryStructuresView() {
                     suffix="₹"
                   />
                 </Field>
-                <Field label="TDS (% above exemption)" error={errors.tdsPct}>
-                  <RateInput
-                    value={draft.tdsPct}
-                    onChange={(v) => setDraft((d) => ({ ...d, tdsPct: v }))}
-                    suffix="%"
-                  />
-                </Field>
-                <Field label="TDS Exemption (on monthly gross)" error={errors.tdsExemption}>
-                  <RateInput
-                    value={draft.tdsExemption}
-                    onChange={(v) => setDraft((d) => ({ ...d, tdsExemption: v }))}
-                    suffix="₹"
-                  />
-                </Field>
-              </div>
-            </fieldset>
-
-            <fieldset className="space-y-3 border-t border-pp-border-light pt-4">
-              <legend className="t-subsection text-pp-text">Employer Cost (CTC only)</legend>
-              <p className="t-meta text-pp-text-muted">
-                Paid by the employer on top of gross. Counts toward CTC, not net pay.
-              </p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field label="Employer PF (% of basic)" error={errors.employerPfPct}>
-                  <RateInput
-                    value={draft.employerPfPct}
-                    onChange={(v) => setDraft((d) => ({ ...d, employerPfPct: v }))}
-                    suffix="%"
-                  />
-                </Field>
-                <Field label="Gratuity (% of basic)" error={errors.gratuityPct}>
-                  <RateInput
-                    value={draft.gratuityPct}
-                    onChange={(v) => setDraft((d) => ({ ...d, gratuityPct: v }))}
-                    suffix="%"
-                  />
-                </Field>
               </div>
             </fieldset>
 
             <div className="space-y-2 rounded-md border border-pp-border-light bg-pp-primary-light/40 p-3">
-              <div className="t-subsection text-pp-text">Live Breakdown</div>
+              <div className="t-subsection text-pp-text">Illustrative Monthly Breakdown</div>
               <PreviewRow label="Basic" value={preview.basic} />
               <PreviewRow label={`HRA (${draft.hraPct || 0}%)`} value={preview.hra} />
               <PreviewRow label="Transport" value={preview.transport} />
@@ -521,14 +557,7 @@ export function SalaryStructuresView() {
               <PreviewRow label="Gross" value={preview.gross} strong />
               <PreviewRow label="PF" value={-preview.pf} />
               <PreviewRow label="Professional Tax" value={-preview.profTax} />
-              <PreviewRow label="TDS" value={-preview.tds} />
               <PreviewRow label="Net Pay (monthly)" value={preview.net} strong />
-              <div className="border-t border-pp-border-light pt-2">
-                <PreviewRow label="Employer PF" value={preview.employerPf} />
-                <PreviewRow label="Gratuity" value={preview.gratuity} />
-                <PreviewRow label="Monthly CTC" value={preview.monthlyCtc} strong />
-                <PreviewRow label="Annual CTC" value={preview.annualCtc} strong />
-              </div>
             </div>
           </form>
 
@@ -536,8 +565,8 @@ export function SalaryStructuresView() {
             <Button type="button" variant="outline" onClick={() => setIsOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" form="structure-form">
-              Create Structure
+            <Button type="submit" form="structure-form" disabled={submitting}>
+              {submitting ? "Creating..." : "Create Structure"}
             </Button>
           </SheetFooter>
         </SheetContent>

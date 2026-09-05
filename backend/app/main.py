@@ -14,6 +14,7 @@ from sqlalchemy import text
 from app.core.config import settings
 from app.core.database import engine
 from app.core.exceptions import AppException
+from app.routers import analytics as analytics_router
 from app.routers import attendance as attendance_router
 from app.routers import audit as audit_router
 from app.routers import auth as auth_router
@@ -130,6 +131,7 @@ app.include_router(payslips_router.router, prefix=API_PREFIX)
 app.include_router(payroll_router.router, prefix=API_PREFIX)
 app.include_router(users_router.router, prefix=API_PREFIX)
 app.include_router(audit_router.router, prefix=API_PREFIX)
+app.include_router(analytics_router.router, prefix=API_PREFIX)
 app.include_router(working_schedules_router.router, prefix=API_PREFIX)
 app.include_router(me_router.router, prefix=API_PREFIX)
 # Registered before the approval router: its static /time-off/types and

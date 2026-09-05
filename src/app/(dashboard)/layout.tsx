@@ -42,8 +42,12 @@ function Chrome({ children }: { children: React.ReactNode }) {
  * closing the gap where a Payroll User could reach any module (Employees,
  * Payruns, Roles & Access, ...) by typing the URL directly, using
  * back/forward, or a bookmark, even though the sidebar never showed it.
- * A path with no matching nav item (e.g. "/dashboard" root landing) is
- * allowed through unchanged.
+ *
+ * Nested routes are covered because tabForPath keys off the first path
+ * segment, so "/employees/<id>" is gated exactly like "/employees". A path
+ * matching no nav item at all is treated as unknown and sent home rather
+ * than rendered: every real page in this group has a nav entry, so an
+ * unmatched path is a bad URL, not a public one.
  */
 function useRouteGuard(): { allowed: boolean } {
   const pathname = usePathname();
@@ -58,9 +62,9 @@ function useRouteGuard(): { allowed: boolean } {
     isLoading || !isAuthenticated
       ? true
       : (() => {
-          const key = tabForPath(pathname ?? "/dashboard");
+          const key = tabForPath(pathname ?? "");
           const item = ALL_NAV_ITEMS.find((i) => i.key === key);
-          return !item || isNavItemVisible(item, can, role);
+          return item ? isNavItemVisible(item, can, role) : false;
         })();
 
   useEffect(() => {

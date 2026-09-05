@@ -41,6 +41,9 @@ export interface AuthUser {
   /** Effective backend permission codes (role + per-user overrides). */
   permissions: string[];
   employeeId: string | null;
+  /** The tenant this user belongs to; every API read is scoped to it. */
+  organizationId: string;
+  organizationName: string;
 }
 
 export type WorkingScheduleType = "Fixed" | "Flexible" | "Shift-Based" | "Remote";

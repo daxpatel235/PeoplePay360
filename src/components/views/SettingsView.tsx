@@ -1,25 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
-import { Check } from "lucide-react";
 import { PageShell, PageHeader, Section, StatusBadge } from "@/components/erp";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { useAuth } from "@/context/AuthContext";
 import { Role } from "@/types";
-import { cn } from "@/lib/utils";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { toast } from "sonner";
 
 const ROLE_SCOPE: Record<Role, string> = {
   "HR Manager": "Full access, including user administration and Roles & Access",
@@ -59,98 +48,79 @@ export function SettingsView() {
 }
 
 function OrganizationTab() {
+  const { user } = useAuth();
+
   return (
     <div className="max-w-3xl space-y-5">
       <Section title="Company Information">
-        <div className="grid gap-3 rounded-md border border-pp-border-light bg-card p-4 sm:grid-cols-2">
-          <Field label="Legal Name" defaultValue="PeoplePay360 Technologies India Pvt. Ltd." />
-          <Field label="Corporate Identity Number" defaultValue="U72200KA2021PTC148902" />
-          <Field label="Registered Address" defaultValue="Electronic City Phase 1, Bengaluru 560100" />
-          <Field label="Primary Bank" defaultValue="HDFC Bank Corporate CMS" />
+        <div className="rounded-md border border-pp-border-light bg-card p-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <ReadOnlyField label="Organization" value={user?.organizationName ?? "-"} />
+          </div>
+          <p className="mt-3 t-secondary text-pp-text-secondary">
+            Registered company details - identity number, address and banking - are
+            not yet stored by the backend, so they cannot be edited here. The
+            organization name is set at registration.
+          </p>
         </div>
       </Section>
-
-      <div className="flex justify-end">
-        <Button onClick={() => toast.success("Organization settings saved")}>
-          <Check className="h-4 w-4" /> Save Changes
-        </Button>
-      </div>
     </div>
   );
 }
 
 function PayrollTab() {
-  const [regime, setRegime] = useState("new");
+  const { can } = useAuth();
 
   return (
     <div className="max-w-3xl space-y-5">
-      <Section title="Income Tax Regime (FY 2026-27)">
-        <div className="space-y-2">
-          {[
-            {
-              id: "new",
-              title: "New Tax Regime (Section 115BAC)",
-              desc: "Standard deduction Rs 75,000, revised slabs, no exemption proofs required.",
-            },
-            {
-              id: "old",
-              title: "Old Tax Regime",
-              desc: "Requires proof declarations for HRA, 80C, 80D, and home loan interest.",
-            },
-          ].map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setRegime(opt.id)}
-              className={cn(
-                "flex w-full items-start gap-3 rounded-md border p-3 text-left transition-colors",
-                regime === opt.id
-                  ? "border-pp-primary bg-pp-primary-light"
-                  : "border-pp-border bg-card hover:bg-[#F8FAFC]"
-              )}
-            >
-              <span
-                className={cn(
-                  "mt-1 h-3.5 w-3.5 shrink-0 rounded-full border-2",
-                  regime === opt.id ? "border-pp-primary bg-pp-primary" : "border-pp-border"
-                )}
-              />
-              <span>
-                <span className="block t-body font-medium text-pp-text">{opt.title}</span>
-                <span className="block t-secondary text-pp-text-secondary">{opt.desc}</span>
-              </span>
-            </button>
-          ))}
+      <Section title="How Payroll Is Configured">
+        <div className="rounded-md border border-pp-border-light bg-card p-4 space-y-3">
+          <p className="t-secondary text-pp-text-secondary">
+            There are no global payroll switches in this system. Every amount a
+            payslip shows - allowances, provident fund, professional tax, income
+            tax - comes from a salary rule on the structure assigned to the
+            employee&apos;s contract, and the engine evaluates those rules at payrun
+            time. That keeps each figure traceable to a specific, versioned rule
+            rather than to a hidden setting.
+          </p>
+          <p className="t-secondary text-pp-text-secondary">
+            To change how pay is calculated, edit the rules on the relevant salary
+            structure. Existing payslips are never affected: each one stores an
+            immutable snapshot of the rules that produced it.
+          </p>
+          {can("salary:view") && (
+            <div className="flex gap-2 pt-1">
+              <Link href="/salary-structures">
+                <Button variant="outline" size="sm">
+                  Salary Structures <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              </Link>
+              <Link href="/salary-rules">
+                <Button variant="outline" size="sm">
+                  Salary Rules <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              </Link>
+            </div>
+          )}
         </div>
       </Section>
 
-      <Section title="Statutory Contributions">
-        <div className="grid gap-3 rounded-md border border-pp-border-light bg-card p-4 sm:grid-cols-2">
-          <Field label="EPFO Establishment Code" defaultValue="MH/BAN/0042918/000" />
-          <Field label="ESIC Wage Ceiling (Rs)" defaultValue="21000" />
-          <div className="space-y-1.5">
-            <Label className="t-label text-pp-text">Professional Tax State</Label>
-            <Select defaultValue="Karnataka">
-              <SelectTrigger>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="Karnataka">Karnataka (Rs 200/mo)</SelectItem>
-                <SelectItem value="Maharashtra">Maharashtra (Rs 200/mo)</SelectItem>
-                <SelectItem value="Telangana">Telangana (Rs 200/mo)</SelectItem>
-                <SelectItem value="Tamil Nadu">Tamil Nadu (semi-annual)</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <Field label="Payroll Cut-off Day" defaultValue="25" />
+      <Section title="Working Schedules">
+        <div className="rounded-md border border-pp-border-light bg-card p-4 space-y-3">
+          <p className="t-secondary text-pp-text-secondary">
+            Working schedules determine expected hours for attendance and the
+            working-day count payroll prorates against. Leave taken in hours is
+            costed from the employee&apos;s actual scheduled hours for each day.
+          </p>
+          {can("schedule:view") && (
+            <Link href="/working-schedules">
+              <Button variant="outline" size="sm">
+                Working Schedules <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+          )}
         </div>
       </Section>
-
-      <div className="flex justify-end">
-        <Button onClick={() => toast.success("Payroll configuration saved")}>
-          <Check className="h-4 w-4" /> Save Changes
-        </Button>
-      </div>
     </div>
   );
 }
@@ -205,11 +175,11 @@ function AccessTab() {
   );
 }
 
-function Field({ label, defaultValue }: { label: string; defaultValue: string }) {
+function ReadOnlyField({ label, value }: { label: string; value: string }) {
   return (
     <div className="space-y-1.5">
       <Label className="t-label text-pp-text">{label}</Label>
-      <Input defaultValue={defaultValue} />
+      <div className="t-body text-pp-text">{value}</div>
     </div>
   );
 }

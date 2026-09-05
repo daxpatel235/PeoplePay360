@@ -67,12 +67,20 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: null,
     items: [
-      { key: "dashboard", label: "Dashboard", icon: LayoutDashboard, permission: "employee:view", breadcrumb: "Dashboard" },
+      // Gated on what the page actually calls (/analytics/dashboard ->
+      // dashboard:read), not on employee:read. Gating it on the wrong
+      // permission let a user reach a page whose every request 403s.
+      { key: "dashboard", label: "Dashboard", icon: LayoutDashboard, permission: "dashboard:view", breadcrumb: "Dashboard" },
       { key: "employees", label: "Employees", icon: Users, permission: "employee:view", breadcrumb: "Employees" },
       { key: "contracts", label: "Contracts", icon: FileText, permission: "contract:view", breadcrumb: "Contracts" },
       { key: "working-schedules", label: "Working Schedules", icon: CalendarClock, permission: "schedule:view", breadcrumb: "Working Schedules" },
       { key: "attendance", label: "Attendance", icon: Clock, permission: "attendance:view", breadcrumb: "Attendance" },
-      { key: "time-off", label: "Time Off", icon: CalendarDays, permission: "timeoff:view", breadcrumb: "Time Off" },
+      // This screen is the approval queue: its primary call is
+      // /time-off/pending, which requires timeoff:approve. Gating it on the
+      // weaker timeoff:read advertised the page to users whose very first
+      // request 403s - which is exactly what happens when an HR Manager
+      // revokes timeoff:approve from a manager in Roles & Access.
+      { key: "time-off", label: "Time Off", icon: CalendarDays, permission: "timeoff:approve", breadcrumb: "Time Off" },
     ],
   },
   {
@@ -104,7 +112,9 @@ export const NAV_SECTIONS: NavSection[] = [
     title: "Administration",
     items: [
       { key: "roles-access", label: "Roles & Access", icon: ShieldCheck, permission: "roles:manage", breadcrumb: "Roles & Access" },
-      { key: "settings", label: "Settings", icon: Settings, permission: "employee:view", breadcrumb: "Settings" },
+      // Settings reads only the current session (organization name, own role)
+      // from /auth/me, which every authenticated user already has.
+      { key: "settings", label: "Settings", icon: Settings, permission: "own:profile", breadcrumb: "Settings" },
     ],
   },
 ];
@@ -130,29 +140,38 @@ export function pathForTab(tab: NavItemKey): string {
   return `/${tab}`;
 }
 
-export function tabForPath(path: string): NavItemKey {
-  const first = path.split("/").filter(Boolean)[0] ?? "dashboard";
-  return (ALL_NAV_ITEMS.find((i) => i.key === first)?.key ?? "dashboard") as NavItemKey;
+/**
+ * The nav item a URL belongs to, or null when the path matches none.
+ *
+ * Returning null rather than defaulting to "dashboard" matters for the route
+ * guard: an unknown path must not inherit Dashboard's permission, or a user
+ * without it gets redirected away from pages that were never gated.
+ */
+export function tabForPath(path: string): NavItemKey | null {
+  const first = path.split("/").filter(Boolean)[0];
+  return (ALL_NAV_ITEMS.find((i) => i.key === first)?.key ?? null) as NavItemKey | null;
 }
 
-export function breadcrumbForTab(tab: NavItemKey): string {
+export function breadcrumbForTab(tab: NavItemKey | null): string {
   return ALL_NAV_ITEMS.find((i) => i.key === tab)?.breadcrumb ?? "PeoplePay360";
 }
 
-export function sectionForTab(tab: NavItemKey): string | null {
+export function sectionForTab(tab: NavItemKey | null): string | null {
   return NAV_SECTIONS.find((s) => s.items.some((i) => i.key === tab))?.title ?? null;
 }
 
 /**
- * Where to land this user right after login/signup, or when the route
- * guard bounces them off a page they can't use. "/dashboard" is the
- * default but it requires employee:view, which an HR Payroll User doesn't
- * hold - sending them there would just bounce them straight back out.
- * Falls back to the first nav item they're actually allowed to see, in
- * declared nav order, so every role always has a valid home.
+ * Where to send a user who has just logged in, or who tried to open a page
+ * they may not see.
+ *
+ * This must only ever return a path the user can actually open: the route
+ * guard redirects here, so returning a forbidden path (as an unconditional
+ * "/dashboard" fallback did) puts the app in a redirect loop and surfaces a
+ * "Missing required permission(s)" toast on every hop. A user holding only
+ * the self-service baseline has no org-wide page at all, so they land in My
+ * Workspace.
  */
 export function homePathForRole(can: (permission: Permission) => boolean, role: Role | null): string {
-  if (can("employee:view")) return "/dashboard";
   const first = ALL_NAV_ITEMS.find((item) => isNavItemVisible(item, can, role));
-  return first ? pathForTab(first.key) : "/dashboard";
+  return first ? pathForTab(first.key) : "/my-profile";
 }

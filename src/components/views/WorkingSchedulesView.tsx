@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Search } from "lucide-react";
-import { INITIAL_WORKING_SCHEDULES } from "@/data/mock-data";
-import { WorkingSchedule, WorkingScheduleType } from "@/types";
+import { toast } from "sonner";
+import { api, ApiError } from "@/lib/api";
+import type { WorkingScheduleRead } from "@/types/api";
 import { PageShell, PageHeader, Toolbar, DataTable, StatusBadge } from "@/components/erp";
 import type { Column } from "@/components/erp";
 import { Button } from "@/components/ui/button";
@@ -25,91 +26,225 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useAuth } from "@/context/AuthContext";
-import { toast } from "sonner";
 
-const TYPES: WorkingScheduleType[] = ["Fixed", "Flexible", "Shift-Based", "Remote"];
-const DAY_POOL = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+/** Backend ScheduleType enum -> the label shown in the form. */
+const TYPE_LABEL: Record<string, string> = {
+  FIXED: "Fixed",
+  FLEXIBLE: "Flexible",
+  SHIFT_BASED: "Shift-Based",
+  REMOTE: "Remote",
+};
+const SCHEDULE_TYPES = Object.keys(TYPE_LABEL);
+
+/** weekday index matches the backend: 0 = Monday ... 6 = Sunday. */
+const DAY_LABELS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+const DEFAULT_START = "09:30";
+const DEFAULT_END = "18:30";
+
+type DayDraft = {
+  is_working_day: boolean;
+  start_time: string;
+  end_time: string;
+  break_minutes: number;
+};
+
+/** Mon-Fri working, weekend off - the shape most schedules start from. */
+function defaultDays(): DayDraft[] {
+  return DAY_LABELS.map((_, weekday) => ({
+    is_working_day: weekday < 5,
+    start_time: DEFAULT_START,
+    end_time: DEFAULT_END,
+    break_minutes: 60,
+  }));
+}
+
+/** The API sends times as HH:MM:SS; <input type="time"> wants HH:MM. */
+function toInputTime(value: string | null, fallback: string): string {
+  return value ? value.slice(0, 5) : fallback;
+}
+
+function daysFromSchedule(schedule: WorkingScheduleRead): DayDraft[] {
+  const byWeekday = new Map(schedule.days.map((d) => [d.weekday, d]));
+  return DAY_LABELS.map((_, weekday) => {
+    const day = byWeekday.get(weekday);
+    if (!day) {
+      return { is_working_day: false, start_time: DEFAULT_START, end_time: DEFAULT_END, break_minutes: 0 };
+    }
+    return {
+      is_working_day: day.is_working_day,
+      start_time: toInputTime(day.start_time, DEFAULT_START),
+      end_time: toInputTime(day.end_time, DEFAULT_END),
+      break_minutes: day.break_minutes,
+    };
+  });
+}
+
+/**
+ * Mirrors the backend's derivation (WorkingScheduleService) so the figure
+ * previewed in the form matches the `weekly_hours` the server sends back.
+ * Non-working days contribute nothing.
+ */
+function weeklyHoursOf(days: DayDraft[]): number {
+  return days.reduce((total, day) => {
+    if (!day.is_working_day || !day.start_time || !day.end_time) return total;
+    const [sh, sm] = day.start_time.split(":").map(Number);
+    const [eh, em] = day.end_time.split(":").map(Number);
+    const minutes = eh * 60 + em - (sh * 60 + sm) - day.break_minutes;
+    return total + Math.max(0, minutes) / 60;
+  }, 0);
+}
+
+function workingDayLabels(schedule: WorkingScheduleRead): string {
+  const labels = schedule.days
+    .filter((d) => d.is_working_day)
+    .sort((a, b) => a.weekday - b.weekday)
+    .map((d) => DAY_LABELS[d.weekday]);
+  return labels.length > 0 ? labels.join(", ") : "-";
+}
+
+/** The common start/end across working days, for the compact list column. */
+function hoursLabel(schedule: WorkingScheduleRead): string {
+  const working = schedule.days.filter((d) => d.is_working_day && d.start_time && d.end_time);
+  if (working.length === 0) return "-";
+  const first = working[0];
+  const uniform = working.every(
+    (d) => d.start_time === first.start_time && d.end_time === first.end_time
+  );
+  const window = `${toInputTime(first.start_time, "")} - ${toInputTime(first.end_time, "")}`;
+  return uniform ? window : `${window} (varies)`;
+}
 
 export function WorkingSchedulesView() {
   const { can } = useAuth();
   const canEdit = can("schedule:edit");
 
-  const [schedules, setSchedules] = useState<WorkingSchedule[]>(INITIAL_WORKING_SCHEDULES);
+  const [schedules, setSchedules] = useState<WorkingScheduleRead[]>([]);
+  const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
+
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [editing, setEditing] = useState<WorkingSchedule | null>(null);
+  const [editing, setEditing] = useState<WorkingScheduleRead | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [form, setForm] = useState({
     name: "",
-    type: "Fixed" as WorkingScheduleType,
-    daysPerWeek: 5,
-    hoursPerDay: 8,
-    startTime: "09:30",
-    endTime: "18:30",
-    breakMinutes: 60,
+    code: "",
+    schedule_type: "FIXED",
+    days: defaultDays(),
   });
 
-  const filtered = schedules.filter((s) => {
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      // active_only=false: an inactive schedule must stay visible so it can be
+      // reactivated, and its assigned employees remain explainable.
+      const data = await api.get<WorkingScheduleRead[]>("/working-schedules", {
+        active_only: false,
+      });
+      setSchedules(data);
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Failed to load schedules.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    (async () => {
+      await load();
+    })();
+  }, [load]);
+
+  const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return !q || s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q);
-  });
+    if (!q) return schedules;
+    return schedules.filter(
+      (s) => s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q)
+    );
+  }, [schedules, query]);
 
   const openCreate = () => {
     setEditing(null);
+    setErrors({});
+    setForm({ name: "", code: "", schedule_type: "FIXED", days: defaultDays() });
+    setDialogOpen(true);
+  };
+
+  const openEdit = (schedule: WorkingScheduleRead) => {
+    setEditing(schedule);
+    setErrors({});
     setForm({
-      name: "",
-      type: "Fixed",
-      daysPerWeek: 5,
-      hoursPerDay: 8,
-      startTime: "09:30",
-      endTime: "18:30",
-      breakMinutes: 60,
+      name: schedule.name,
+      code: schedule.code,
+      schedule_type: schedule.schedule_type,
+      days: daysFromSchedule(schedule),
     });
     setDialogOpen(true);
   };
 
-  const openEdit = (s: WorkingSchedule) => {
-    setEditing(s);
-    setForm({
-      name: s.name,
-      type: s.type,
-      daysPerWeek: s.daysPerWeek,
-      hoursPerDay: s.hoursPerDay,
-      startTime: s.startTime,
-      endTime: s.endTime,
-      breakMinutes: s.breakMinutes,
-    });
-    setDialogOpen(true);
-  };
+  const setDay = (weekday: number, patch: Partial<DayDraft>) =>
+    setForm((f) => ({
+      ...f,
+      days: f.days.map((d, i) => (i === weekday ? { ...d, ...patch } : d)),
+    }));
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const weeklyHours = form.daysPerWeek * form.hoursPerDay;
-    const workDays = DAY_POOL.slice(0, form.daysPerWeek);
+  const submit = async () => {
+    const nextErrors: Record<string, string> = {};
+    if (!form.name.trim()) nextErrors.name = "Schedule name is required";
+    if (!editing && !form.code.trim()) nextErrors.code = "Code is required";
+    if (!form.days.some((d) => d.is_working_day))
+      nextErrors.days = "Select at least one working day";
+    else if (
+      form.days.some(
+        (d) => d.is_working_day && d.end_time <= d.start_time
+      )
+    )
+      nextErrors.days = "Each working day must end after it starts";
 
-    if (editing) {
-      setSchedules((prev) =>
-        prev.map((s) => (s.id === editing.id ? { ...s, ...form, weeklyHours, workDays } : s))
-      );
-      toast.success(form.name + " updated");
-    } else {
-      setSchedules((prev) => [
-        {
-          id: "WS-" + String(prev.length + 1).padStart(3, "0"),
-          code: form.name.slice(0, 8).toUpperCase().replace(/\s+/g, "-"),
-          ...form,
-          weeklyHours,
-          workDays,
-          assignedEmployees: 0,
-          status: "Draft",
-        },
-        ...prev,
-      ]);
-      toast.success(form.name + " created");
+    if (Object.keys(nextErrors).length > 0) {
+      setErrors(nextErrors);
+      return;
     }
-    setDialogOpen(false);
+
+    // weekly_hours is derived server-side and deliberately not sent.
+    const days = form.days.map((d, weekday) => ({
+      weekday,
+      is_working_day: d.is_working_day,
+      start_time: d.is_working_day ? `${d.start_time}:00` : null,
+      end_time: d.is_working_day ? `${d.end_time}:00` : null,
+      break_minutes: d.is_working_day ? d.break_minutes : 0,
+    }));
+
+    setSubmitting(true);
+    try {
+      if (editing) {
+        await api.patch<WorkingScheduleRead>(`/working-schedules/${editing.id}`, {
+          name: form.name.trim(),
+          schedule_type: form.schedule_type,
+          days,
+        });
+        toast.success(`${form.name.trim()} updated.`);
+      } else {
+        await api.post<WorkingScheduleRead>("/working-schedules", {
+          name: form.name.trim(),
+          code: form.code.trim().toUpperCase(),
+          schedule_type: form.schedule_type,
+          days,
+        });
+        toast.success(`${form.name.trim()} created.`);
+      }
+      setDialogOpen(false);
+      await load();
+    } catch (err) {
+      // A duplicate code comes back as 409 with a usable message.
+      toast.error(err instanceof ApiError ? err.message : "Failed to save the schedule.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
-  const columns: Column<WorkingSchedule>[] = [
+  const columns: Column<WorkingScheduleRead>[] = [
     {
       key: "name",
       header: "Schedule",
@@ -120,26 +255,35 @@ export function WorkingSchedulesView() {
         </div>
       ),
     },
-    { key: "type", header: "Type", render: (s) => s.type },
+    {
+      key: "type",
+      header: "Type",
+      render: (s) => TYPE_LABEL[s.schedule_type] ?? s.schedule_type,
+    },
     {
       key: "days",
       header: "Working Days",
       hideBelow: "lg",
-      render: (s) => s.workDays.join(", "),
+      render: (s) => workingDayLabels(s),
     },
     {
       key: "hours",
       header: "Hours",
       hideBelow: "md",
-      render: (s) => (
-        <span className="num">
-          {s.startTime} - {s.endTime}
-        </span>
-      ),
+      render: (s) => <span className="num">{hoursLabel(s)}</span>,
     },
-    { key: "weekly", header: "Weekly Hours", numeric: true, render: (s) => s.weeklyHours + "h" },
-    { key: "assigned", header: "Employees", numeric: true, render: (s) => s.assignedEmployees },
-    { key: "status", header: "Status", width: "100px", render: (s) => <StatusBadge status={s.status} /> },
+    {
+      key: "weekly",
+      header: "Weekly Hours",
+      numeric: true,
+      render: (s) => `${Number(s.weekly_hours)}h`,
+    },
+    {
+      key: "status",
+      header: "Status",
+      width: "100px",
+      render: (s) => <StatusBadge status={s.active ? "Active" : "Inactive"} />,
+    },
     {
       key: "actions",
       header: "",
@@ -152,6 +296,8 @@ export function WorkingSchedulesView() {
         ) : null,
     },
   ];
+
+  const previewHours = weeklyHoursOf(form.days);
 
   return (
     <PageShell>
@@ -177,107 +323,132 @@ export function WorkingSchedulesView() {
             className="pl-8"
           />
         </div>
-        <span className="ml-auto t-meta text-pp-text-muted">{filtered.length} records</span>
+        <span className="ml-auto t-meta text-pp-text-muted">
+          {loading ? "Loading..." : `${filtered.length} record${filtered.length === 1 ? "" : "s"}`}
+        </span>
       </Toolbar>
 
       <DataTable
         columns={columns}
         rows={filtered}
         getRowId={(s) => s.id}
-        emptyMessage="No schedules found"
+        emptyMessage={loading ? "Loading schedules..." : "No schedules found"}
       />
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>{editing ? "Edit Schedule" : "New Schedule"}</DialogTitle>
             <DialogDescription>
-              Weekly hours are derived from days per week and hours per day.
+              Weekly hours are calculated by the server from the day pattern below.
             </DialogDescription>
           </DialogHeader>
 
-          <form id="schedule-form" onSubmit={submit} className="space-y-3">
-            <div className="space-y-1.5">
-              <Label className="t-label">Schedule Name</Label>
-              <Input
-                required
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-                placeholder="e.g. Weekend Support Shift"
-              />
+          <form
+            id="schedule-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void submit();
+            }}
+            className="space-y-3"
+          >
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Schedule Name" error={errors.name}>
+                <Input
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  placeholder="e.g. Weekend Support Shift"
+                />
+              </Field>
+              <Field label="Code" error={errors.code}>
+                <Input
+                  value={form.code}
+                  onChange={(e) => setForm({ ...form, code: e.target.value })}
+                  placeholder="e.g. WKND"
+                  className="num"
+                  // The code identifies the schedule to contracts and payroll;
+                  // changing it later would orphan those references.
+                  disabled={editing !== null}
+                />
+              </Field>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <Field label="Type">
+              <Select
+                value={form.schedule_type}
+                onValueChange={(v) => v && setForm({ ...form, schedule_type: v })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SCHEDULE_TYPES.map((t) => (
+                    <SelectItem key={t} value={t}>
+                      {TYPE_LABEL[t]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+
+            <fieldset className="space-y-2 border-t border-pp-border-light pt-3">
+              <legend className="t-label text-pp-text">Weekly Pattern</legend>
+              {errors.days && <p className="t-meta text-pp-error">{errors.days}</p>}
               <div className="space-y-1.5">
-                <Label className="t-label">Type</Label>
-                <Select
-                  value={form.type}
-                  onValueChange={(v) => v && setForm({ ...form, type: v as WorkingScheduleType })}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {TYPES.map((t) => (
-                      <SelectItem key={t} value={t}>
-                        {t}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                {form.days.map((day, weekday) => (
+                  <div
+                    key={weekday}
+                    className="grid grid-cols-[64px_1fr_1fr_84px] items-center gap-2"
+                  >
+                    <label className="flex items-center gap-1.5 t-secondary text-pp-text">
+                      <input
+                        type="checkbox"
+                        checked={day.is_working_day}
+                        onChange={(e) =>
+                          setDay(weekday, { is_working_day: e.target.checked })
+                        }
+                        className="h-3.5 w-3.5 accent-pp-primary"
+                      />
+                      {DAY_LABELS[weekday]}
+                    </label>
+                    <Input
+                      type="time"
+                      value={day.start_time}
+                      disabled={!day.is_working_day}
+                      onChange={(e) => setDay(weekday, { start_time: e.target.value })}
+                      className="num h-8"
+                    />
+                    <Input
+                      type="time"
+                      value={day.end_time}
+                      disabled={!day.is_working_day}
+                      onChange={(e) => setDay(weekday, { end_time: e.target.value })}
+                      className="num h-8"
+                    />
+                    <Input
+                      type="number"
+                      min={0}
+                      max={480}
+                      value={day.break_minutes}
+                      disabled={!day.is_working_day}
+                      onChange={(e) =>
+                        setDay(weekday, { break_minutes: Number(e.target.value) })
+                      }
+                      className="num h-8"
+                      title="Break minutes"
+                    />
+                  </div>
+                ))}
               </div>
-              <div className="space-y-1.5">
-                <Label className="t-label">Break (minutes)</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  max={180}
-                  value={form.breakMinutes}
-                  onChange={(e) => setForm({ ...form, breakMinutes: Number(e.target.value) })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="t-label">Days per Week</Label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={7}
-                  value={form.daysPerWeek}
-                  onChange={(e) => setForm({ ...form, daysPerWeek: Number(e.target.value) })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="t-label">Hours per Day</Label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={12}
-                  value={form.hoursPerDay}
-                  onChange={(e) => setForm({ ...form, hoursPerDay: Number(e.target.value) })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="t-label">Start Time</Label>
-                <Input
-                  type="time"
-                  value={form.startTime}
-                  onChange={(e) => setForm({ ...form, startTime: e.target.value })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="t-label">End Time</Label>
-                <Input
-                  type="time"
-                  value={form.endTime}
-                  onChange={(e) => setForm({ ...form, endTime: e.target.value })}
-                />
-              </div>
-            </div>
+              <p className="t-meta text-pp-text-muted">
+                Columns: working day, start, end, break (minutes).
+              </p>
+            </fieldset>
 
             <div className="rounded-md border border-pp-border-light bg-[#F8FAFC] p-2.5 t-secondary text-pp-text-secondary">
               Weekly hours:{" "}
               <span className="num font-medium text-pp-text">
-                {form.daysPerWeek * form.hoursPerDay}h
+                {previewHours.toFixed(2).replace(/\.00$/, "")}h
               </span>
             </div>
           </form>
@@ -286,12 +457,30 @@ export function WorkingSchedulesView() {
             <Button type="button" variant="outline" onClick={() => setDialogOpen(false)}>
               Cancel
             </Button>
-            <Button type="submit" form="schedule-form">
-              {editing ? "Save Changes" : "Create Schedule"}
+            <Button type="submit" form="schedule-form" disabled={submitting}>
+              {submitting ? "Saving..." : editing ? "Save Changes" : "Create Schedule"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
     </PageShell>
+  );
+}
+
+function Field({
+  label,
+  error,
+  children,
+}: {
+  label: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="space-y-1.5">
+      <Label className="t-label text-pp-text">{label}</Label>
+      {children}
+      {error && <p className="t-meta text-pp-error">{error}</p>}
+    </div>
   );
 }

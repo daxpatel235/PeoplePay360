@@ -26,6 +26,8 @@ interface BackendUser {
   roles: BackendRole[];
   permissions: string[];
   employee_id: string | null;
+  organization_id: string;
+  organization_name: string;
 }
 
 function toAuthUser(u: BackendUser): AuthUser {
@@ -39,6 +41,8 @@ function toAuthUser(u: BackendUser): AuthUser {
     title: roleName ? ROLE_NAME_TO_LABEL[roleName] ?? "Employee" : "Employee",
     permissions: u.permissions,
     employeeId: u.employee_id,
+    organizationId: u.organization_id,
+    organizationName: u.organization_name,
   };
 }
 

@@ -250,6 +250,60 @@ export interface PaymentRead {
   notes: string | null;
 }
 
+// -- Analytics -------------------------------------------------------------
+
+export interface PeriodTotals {
+  /** Calendar month of the pay period, as YYYY-MM. */
+  period: string;
+  gross: string;
+  net: string;
+  deductions: string;
+  employee_count: number;
+}
+
+export interface DepartmentBreakdown {
+  department: string;
+  headcount: number;
+  gross: string;
+  net: string;
+}
+
+export interface LatestPayrunSummary {
+  id: string;
+  name: string;
+  reference: string;
+  period_start: string;
+  period_end: string;
+  status: string;
+  employee_count: number;
+  total_gross: string;
+  total_deductions: string;
+  total_net: string;
+}
+
+export interface DashboardRead {
+  total_employees: number;
+  active_employees: number;
+  present_today: number;
+  on_leave_today: number;
+  pending_time_off: number;
+  latest_payrun: LatestPayrunSummary | null;
+  latest_period: PeriodTotals | null;
+  trend: PeriodTotals[];
+}
+
+export interface ReportRead {
+  period_start: string;
+  period_end: string;
+  headcount: number;
+  total_gross: string;
+  total_net: string;
+  total_deductions: string;
+  payslip_count: number;
+  trend: PeriodTotals[];
+  by_department: DepartmentBreakdown[];
+}
+
 // -- Audit -----------------------------------------------------------------
 
 export interface AuditLogRead {

@@ -76,6 +76,24 @@ class SalaryRuleRead(SalaryRuleBase):
     salary_structure_id: uuid.UUID
 
 
+class SalaryRuleOrderItem(BaseModel):
+    rule_id: uuid.UUID
+    sequence: int = Field(ge=0)
+
+
+class SalaryRuleReorder(BaseModel):
+    """New execution order for a structure's rules, applied atomically."""
+
+    items: list[SalaryRuleOrderItem] = Field(min_length=1)
+
+    @field_validator("items")
+    @classmethod
+    def _unique_rules(cls, items: list[SalaryRuleOrderItem]):
+        if len({i.rule_id for i in items}) != len(items):
+            raise ValueError("Each rule may appear only once.")
+        return items
+
+
 class SalaryStructureBase(BaseModel):
     name: str = Field(min_length=1, max_length=150)
     code: str = Field(min_length=1, max_length=50)
@@ -263,6 +281,20 @@ class PayslipRead(BaseModel):
     status: PayslipStatus
     warnings: list[dict[str, Any]] | None = None
     lines: list[PayslipLineRead] = Field(default_factory=list)
+
+
+class PaymentUpdate(BaseModel):
+    """Settlement outcome only.
+
+    Amount, employee and payslip are deliberately absent: a payment must
+    always match the payslip that produced it.
+    """
+
+    status: PaymentStatus | None = None
+    payment_date: date | None = None
+    payment_method: PaymentMethod | None = None
+    transaction_reference: str | None = None
+    notes: str | None = None
 
 
 class PaymentRead(BaseModel):

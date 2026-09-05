@@ -13,15 +13,16 @@ from __future__ import annotations
 import uuid
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 
 from app.core.dependencies import CurrentOrgId, CurrentUser, DbSession, require_permission
 from app.core.permissions import P
 from app.schemas.common import Envelope
 from app.schemas.hr import TimeOffRequestRead
 from app.schemas.me import TimeOffDecisionRequest
+from app.services.audit_service import AuditService
 from app.services.mail_service import MailService, time_off_decision_mail
-from app.services.timeoff_service import TimeOffService
+from app.services.timeoff_service import TimeOffService, is_org_wide_approver
 
 router = APIRouter(prefix="/time-off", tags=["Time Off"])
 
@@ -37,7 +38,9 @@ def list_pending_time_off(
     org_id: CurrentOrgId,
     user: Annotated[Any, Depends(require_permission(P.TIMEOFF_APPROVE))],
 ):
-    requests = TimeOffService(db, org_id).list_pending_for_manager(user.id)
+    requests = TimeOffService(db, org_id).list_pending_for_manager(
+        user.id, org_wide=is_org_wide_approver(user)
+    )
     return Envelope(data=[TimeOffRequestRead.model_validate(r) for r in requests])
 
 
@@ -48,11 +51,14 @@ def list_pending_time_off(
 )
 def approve_time_off(
     request_id: uuid.UUID,
+    http_request: Request,
     db: DbSession,
     org_id: CurrentOrgId,
     user: Annotated[Any, Depends(require_permission(P.TIMEOFF_APPROVE))],
 ):
-    return _decide(request_id, db, org_id, user, approved=True, reason=None)
+    return _decide(
+        request_id, http_request, db, org_id, user, approved=True, reason=None
+    )
 
 
 @router.post(
@@ -63,15 +69,19 @@ def approve_time_off(
 def refuse_time_off(
     request_id: uuid.UUID,
     payload: TimeOffDecisionRequest,
+    http_request: Request,
     db: DbSession,
     org_id: CurrentOrgId,
     user: Annotated[Any, Depends(require_permission(P.TIMEOFF_APPROVE))],
 ):
-    return _decide(request_id, db, org_id, user, approved=False, reason=payload.reason)
+    return _decide(
+        request_id, http_request, db, org_id, user, approved=False, reason=payload.reason
+    )
 
 
 def _decide(
     request_id: uuid.UUID,
+    http_request: Request,
     db: DbSession,
     org_id: CurrentOrgId,
     acting_user: CurrentUser,
@@ -81,6 +91,7 @@ def _decide(
 ) -> Envelope[TimeOffRequestRead]:
     service = TimeOffService(db, org_id)
     request = service.get_request(request_id)
+    previous_status = request.status
     request = service.decide(
         request, approved=approved, acting_user=acting_user, rejection_reason=reason
     )
@@ -105,6 +116,24 @@ def _decide(
             related_entity_type="TimeOffRequest",
             related_entity_id=str(request.id),
         )
+
+    # Approving consumes an allocation balance, so the decision is a
+    # privileged, balance-affecting action and belongs in the audit trail.
+    AuditService(db).log(
+        action="timeoff.approve" if approved else "timeoff.refuse",
+        user=acting_user,
+        entity_type="TimeOffRequest",
+        entity_id=str(request.id),
+        old_values={"status": previous_status},
+        new_values={
+            "status": request.status,
+            "employee_id": str(request.employee_id),
+            "duration": str(request.duration),
+            "allocation_id": str(request.allocation_id) if request.allocation_id else None,
+            "rejection_reason": reason,
+        },
+        ip_address=http_request.client.host if http_request.client else None,
+    )
 
     db.commit()
     verb = "approved" if approved else "refused"

@@ -15,6 +15,7 @@ from app.models.enums import (
     EmployeeType,
     ScheduleType,
     TimeOffStatus,
+    TimeOffUnit,
     WageType,
 )
 
@@ -309,6 +310,31 @@ class AttendanceRead(BaseModel):
 # --------------------------------------------------------------------------
 
 
+class TimeOffTypeCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    code: str = Field(min_length=1, max_length=40)
+    unit: TimeOffUnit = TimeOffUnit.DAYS
+    requires_allocation: bool = True
+    requires_approval: bool = True
+    payroll_integration: bool = True
+    is_paid: bool = True
+    allow_negative_balance: bool = False
+    active: bool = True
+    description: str | None = None
+
+
+class TimeOffTypeUpdate(BaseModel):
+    name: str | None = None
+    unit: TimeOffUnit | None = None
+    requires_allocation: bool | None = None
+    requires_approval: bool | None = None
+    payroll_integration: bool | None = None
+    is_paid: bool | None = None
+    allow_negative_balance: bool | None = None
+    active: bool | None = None
+    description: str | None = None
+
+
 class TimeOffTypeRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -331,6 +357,17 @@ class TimeOffAllocationCreate(BaseModel):
     allocated_amount: Decimal = Field(ge=0)
     validity_start: date
     validity_end: date | None = None
+    notes: str | None = None
+
+
+class TimeOffAllocationUpdate(BaseModel):
+    """`taken_amount` is intentionally absent: it is the consumed side of the
+    balance and moves only when a leave request is approved."""
+
+    allocated_amount: Decimal | None = Field(None, ge=0)
+    validity_start: date | None = None
+    validity_end: date | None = None
+    status: str | None = None
     notes: str | None = None
 
 

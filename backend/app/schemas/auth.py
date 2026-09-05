@@ -4,8 +4,27 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
+
+
+class AuditLogRead(BaseModel):
+    """One entry of the append-only audit trail."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    user_id: uuid.UUID | None = None
+    actor_name: str | None = None
+    action: str
+    entity_type: str | None = None
+    entity_id: str | None = None
+    old_values: dict[str, Any] | None = None
+    new_values: dict[str, Any] | None = None
+    ip_address: str | None = None
+    note: str | None = None
+    created_at: datetime
 
 
 class LoginRequest(BaseModel):

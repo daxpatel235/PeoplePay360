@@ -14,12 +14,18 @@ from sqlalchemy import text
 from app.core.config import settings
 from app.core.database import engine
 from app.core.exceptions import AppException
+from app.routers import attendance as attendance_router
+from app.routers import audit as audit_router
 from app.routers import auth as auth_router
+from app.routers import contracts as contracts_router
 from app.routers import employees as employees_router
 from app.routers import me as me_router
 from app.routers import payroll as payroll_router
 from app.routers import payruns as payruns_router
+from app.routers import payslips as payslips_router
+from app.routers import salary_structures as salary_structures_router
 from app.routers import timeoff as timeoff_router
+from app.routers import timeoff_admin as timeoff_admin_router
 from app.routers import users as users_router
 from app.routers import working_schedules as working_schedules_router
 
@@ -116,11 +122,20 @@ async def handle_unexpected(_: Request, exc: Exception) -> JSONResponse:
 API_PREFIX = "/api/v1"
 app.include_router(auth_router.router, prefix=API_PREFIX)
 app.include_router(employees_router.router, prefix=API_PREFIX)
+app.include_router(contracts_router.router, prefix=API_PREFIX)
+app.include_router(attendance_router.router, prefix=API_PREFIX)
+app.include_router(salary_structures_router.router, prefix=API_PREFIX)
 app.include_router(payruns_router.router, prefix=API_PREFIX)
+app.include_router(payslips_router.router, prefix=API_PREFIX)
 app.include_router(payroll_router.router, prefix=API_PREFIX)
 app.include_router(users_router.router, prefix=API_PREFIX)
+app.include_router(audit_router.router, prefix=API_PREFIX)
 app.include_router(working_schedules_router.router, prefix=API_PREFIX)
 app.include_router(me_router.router, prefix=API_PREFIX)
+# Registered before the approval router: its static /time-off/types and
+# /time-off/allocations paths must be matched before that router's
+# /time-off/{request_id} parameter can swallow them.
+app.include_router(timeoff_admin_router.router, prefix=API_PREFIX)
 app.include_router(timeoff_router.router, prefix=API_PREFIX)
 
 

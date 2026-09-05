@@ -11,16 +11,18 @@ authenticated user linked to an employee record.
 from __future__ import annotations
 
 import uuid
+from datetime import date
 from typing import Annotated, Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app.core.dependencies import CurrentOrgId, CurrentUser, DbSession, require_permission
 from app.core.exceptions import NotFoundError
 from app.core.permissions import P
 from app.models.auth import User
-from app.schemas.common import Envelope
+from app.schemas.common import Envelope, Page
 from app.schemas.hr import (
+    AttendanceRead,
     ContractRead,
     EmployeeRead,
     OwnProfileUpdate,
@@ -28,6 +30,7 @@ from app.schemas.hr import (
     TimeOffTypeRead,
 )
 from app.schemas.me import MailRead, ManagerInfo, MyTimeOffRequestCreate
+from app.services.attendance_service import AttendanceService
 from app.services.employee_service import EmployeeService
 from app.services.mail_service import MailService
 from app.services.timeoff_service import TimeOffService
@@ -227,6 +230,83 @@ def create_my_time_off(
     return Envelope(
         data=TimeOffRequestRead.model_validate(request), message="Time off request submitted."
     )
+
+
+# -- attendance ----------------------------------------------------------
+
+
+@router.get(
+    "/attendance",
+    response_model=Envelope[Page[AttendanceRead]],
+    summary="My own attendance records",
+)
+def list_my_attendance(
+    db: DbSession,
+    org_id: CurrentOrgId,
+    user: Annotated[User, Depends(require_permission(P.OWN_ATTENDANCE_READ))],
+    page: int = Query(1, ge=1),
+    page_size: int = Query(25, ge=1, le=200),
+    date_from: date | None = None,
+    date_to: date | None = None,
+):
+    employee = _own_employee(user)
+    items, total = AttendanceService(db, org_id).list(
+        page=page,
+        page_size=page_size,
+        employee_id=employee.id,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    return Envelope(
+        data=Page.build(
+            [AttendanceRead.model_validate(a) for a in items], total, page, page_size
+        )
+    )
+
+
+@router.post(
+    "/attendance/check-in",
+    response_model=Envelope[AttendanceRead],
+    summary="Check in for today",
+    description=(
+        "Records today's arrival. Rejected if today already has an entry, so "
+        "a second check-in can never overwrite the original arrival time."
+    ),
+    responses={409: {"description": "Already checked in today"}},
+)
+def check_in(
+    db: DbSession,
+    org_id: CurrentOrgId,
+    user: Annotated[User, Depends(require_permission(P.OWN_ATTENDANCE_CREATE))],
+):
+    employee = _own_employee(user)
+    record = AttendanceService(db, org_id).check_in(employee)
+    db.commit()
+    return Envelope(data=AttendanceRead.model_validate(record), message="Checked in.")
+
+
+@router.post(
+    "/attendance/check-out",
+    response_model=Envelope[AttendanceRead],
+    summary="Check out for today",
+    description=(
+        "Closes today's open entry and derives worked and overtime hours from "
+        "the assigned working schedule."
+    ),
+    responses={
+        404: {"description": "No check-in found for today"},
+        422: {"description": "Already checked out"},
+    },
+)
+def check_out(
+    db: DbSession,
+    org_id: CurrentOrgId,
+    user: Annotated[User, Depends(require_permission(P.OWN_ATTENDANCE_CREATE))],
+):
+    employee = _own_employee(user)
+    record = AttendanceService(db, org_id).check_out(employee)
+    db.commit()
+    return Envelope(data=AttendanceRead.model_validate(record), message="Checked out.")
 
 
 # -- mail ----------------------------------------------------------------

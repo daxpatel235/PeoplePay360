@@ -17,7 +17,6 @@ from sqlalchemy.orm import Session
 
 from app.core.database import utcnow
 from app.core.exceptions import (
-    ConflictError,
     InvalidPayrollPeriodError,
     InvalidPayrunStateError,
     MissingBankDetailsError,
@@ -238,20 +237,34 @@ class PayrunService:
         if payrun.status != PayrunStatus.VALIDATED:
             raise InvalidPayrunStateError("Payrun must be validated before it can be paid.")
 
+        payable = [s for s in payrun.payslips if s.status != PayslipStatus.CANCELLED]
+
+        # Pre-flight: report *every* employee missing bank details in one go,
+        # before writing anything. Checking inside the payment loop instead
+        # would surface only the first offender, forcing the payroll officer
+        # to re-run and re-fix one employee at a time.
+        missing = [
+            s for s in payable if s.employee is None or not s.employee.has_bank_details
+        ]
+        if missing:
+            raise MissingBankDetailsError(
+                f"{len(missing)} employee(s) are missing bank details and cannot be paid.",
+                details={
+                    "employees": [
+                        {
+                            "employee_id": str(s.employee_id),
+                            "employee_code": s.employee.employee_code if s.employee else None,
+                            "employee_name": s.employee.full_name if s.employee else None,
+                            "payslip_reference": s.reference,
+                        }
+                        for s in missing
+                    ]
+                },
+            )
+
         pay_date = payment_date or date.today()
         payments: list[Payment] = []
-        for slip in payrun.payslips:
-            if slip.status == PayslipStatus.CANCELLED:
-                continue
-            employee = slip.employee
-            if employee is None or not employee.has_bank_details:
-                raise MissingBankDetailsError(
-                    details={
-                        "employee_id": str(slip.employee_id),
-                        "payslip_reference": slip.reference,
-                    }
-                )
-
+        for slip in payable:
             payment = Payment(
                 payslip_id=slip.id,
                 employee_id=slip.employee_id,

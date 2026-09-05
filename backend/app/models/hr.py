@@ -335,8 +335,14 @@ class TimeOffAllocation(UUIDMixin, TimestampMixin, Base):
 
     @property
     def remaining_amount(self) -> Decimal:
-        """Derived, never stored - prevents drift between taken and remaining."""
-        return Decimal(self.allocated_amount) - Decimal(self.taken_amount)
+        """Derived, never stored - prevents drift between taken and remaining.
+
+        Quantized to match the 2-decimal scale of the stored amounts, so the
+        API renders all three consistently (12.00, not 12).
+        """
+        return (
+            Decimal(self.allocated_amount) - Decimal(self.taken_amount)
+        ).quantize(Decimal("0.01"))
 
     def covers(self, day: date) -> bool:
         if day < self.validity_start:

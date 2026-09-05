@@ -12,7 +12,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.core.database import Base
 import app.models  # noqa: F401 - registers tables
-from app.models.auth import Organization
+from app.models.auth import Organization, User
 from app.models.enums import (
     ComputationType,
     ContractStatus,
@@ -65,6 +65,23 @@ def org(db: Session) -> Organization:
     db.add(o)
     db.commit()
     return o
+
+
+@pytest.fixture()
+def hr_user(db: Session, org: Organization) -> User:
+    """A persisted user to act as the subject of audited/attributed writes
+    (attendance corrections, allocation grants), where a bare random UUID
+    would violate the foreign key to users."""
+    u = User(
+        organization_id=org.id,
+        email="hr.manager@example.com",
+        hashed_password="not-a-real-hash",
+        full_name="HR Manager",
+        is_active=True,
+    )
+    db.add(u)
+    db.commit()
+    return u
 
 
 @pytest.fixture()

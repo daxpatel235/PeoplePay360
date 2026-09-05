@@ -75,6 +75,34 @@ class MailService:
         return mail
 
 
+def time_off_allocation_mail(
+    *,
+    employee_full_name: str,
+    time_off_type_name: str,
+    allocated_amount: str,
+    unit: str,
+    validity_start: str,
+    validity_end: str | None,
+    granted_by_name: str,
+) -> tuple[str, str]:
+    """Builds the (subject, body) telling an employee a new leave balance
+    has been granted to them."""
+    window = (
+        f"from {validity_start} to {validity_end}"
+        if validity_end
+        else f"from {validity_start} onwards"
+    )
+    subject = f"You have been allocated {allocated_amount} {unit.lower()} of {time_off_type_name}"
+    body = (
+        f"Hi {employee_full_name},\n\n"
+        f"{granted_by_name} has allocated you {allocated_amount} {unit.lower()} "
+        f"of {time_off_type_name}, valid {window}.\n\n"
+        "You can view your balance and request time off from My Workspace.\n\n"
+        "— PeoplePay360 Payroll System"
+    )
+    return subject, body
+
+
 def time_off_decision_mail(
     *,
     employee_full_name: str,

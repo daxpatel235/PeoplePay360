@@ -9,12 +9,12 @@ import uuid
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import NotFoundError, ValidationError
+from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.core.tenancy import scoped
-from app.models.hr import WorkingSchedule, WorkingScheduleDay
+from app.models.hr import Contract, Employee, WorkingSchedule, WorkingScheduleDay
 
 
 def day_duration_hours(
@@ -86,6 +86,93 @@ class WorkingScheduleService:
         if active_only:
             stmt = stmt.where(WorkingSchedule.active.is_(True))
         return list(self.db.execute(stmt.order_by(WorkingSchedule.name)).scalars().all())
+
+    # -- writes ------------------------------------------------------------
+
+    def create(self, data: dict) -> WorkingSchedule:
+        """Creates a schedule and its weekly day pattern.
+
+        weekly_hours is always derived from the day rows, never taken from
+        the payload - see refresh_weekly_hours.
+        """
+        self._require_org()
+        days_data = data.pop("days", []) or []
+
+        code = (data.get("code") or "").strip().upper()
+        if self._code_taken(code):
+            raise ConflictError(f"Working schedule code {code} is already in use.")
+        data["code"] = code
+        data["organization_id"] = self.organization_id
+
+        schedule = WorkingSchedule(**data)
+        schedule.days = [WorkingScheduleDay(**dict(d)) for d in days_data]
+
+        self.refresh_weekly_hours(schedule)
+        self.db.add(schedule)
+        self.db.flush()
+        return schedule
+
+    def update(self, schedule: WorkingSchedule, data: dict) -> WorkingSchedule:
+        """Updates a schedule; supplying `days` replaces the whole weekly
+        pattern, so the derived weekly_hours always matches what is stored."""
+        self._require_org()
+        days_data = data.pop("days", None)
+
+        for field, value in data.items():
+            setattr(schedule, field, value)
+
+        if days_data is not None:
+            # Delete the old rows and flush before inserting the replacements:
+            # (working_schedule_id, weekday) is unique, and without the flush
+            # SQLAlchemy can order the inserts before the orphan deletes and
+            # trip that constraint.
+            schedule.days.clear()
+            self.db.flush()
+            schedule.days = [WorkingScheduleDay(**dict(d)) for d in days_data]
+
+        self.refresh_weekly_hours(schedule)
+        self.db.flush()
+        return schedule
+
+    def delete(self, schedule: WorkingSchedule) -> None:
+        """Refused while employees or contracts still point at the schedule.
+
+        Both FKs are ON DELETE SET NULL, so deleting would silently strip the
+        schedule from those records and change how their attendance and
+        payroll are measured.
+        """
+        self._require_org()
+        employees = self.db.execute(
+            select(func.count())
+            .select_from(Employee)
+            .where(Employee.working_schedule_id == schedule.id)
+        ).scalar_one()
+        contracts = self.db.execute(
+            select(func.count())
+            .select_from(Contract)
+            .where(Contract.working_schedule_id == schedule.id)
+        ).scalar_one()
+
+        if employees or contracts:
+            raise ConflictError(
+                f"Schedule is assigned to {employees} employee(s) and "
+                f"{contracts} contract(s) and cannot be deleted. Deactivate it instead.",
+                code="SCHEDULE_IN_USE",
+                details={"employees": employees, "contracts": contracts},
+            )
+
+        self.db.delete(schedule)
+        self.db.flush()
+
+    def _require_org(self) -> None:
+        if self.organization_id is None:
+            raise ValueError("This operation requires organization_id to be set.")
+
+    def _code_taken(self, code: str) -> bool:
+        stmt = scoped(
+            select(WorkingSchedule), WorkingSchedule, self.organization_id
+        ).where(WorkingSchedule.code == code)
+        return self.db.execute(stmt).scalars().first() is not None
 
     def calculate_weekly_hours(self, schedule_id: uuid.UUID) -> Decimal:
         schedule = self.get(schedule_id)

@@ -11,7 +11,7 @@ UserManagementService's strict, non-overlapping split).
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from sqlalchemy import select
@@ -27,11 +27,22 @@ from app.core.exceptions import (
     PermissionDeniedError,
     ValidationError,
 )
+from app.core.permissions import P
 from app.core.tenancy import scoped
 from app.models.auth import User
 from app.models.enums import AllocationStatus, TimeOffStatus
 from app.models.hr import Employee, TimeOffAllocation, TimeOffRequest, TimeOffType
 from app.services.schedule_service import WorkingScheduleService
+
+
+def is_org_wide_approver(user: User) -> bool:
+    """True for a top-authority approver whose reach is the whole org.
+
+    Keyed off USER_MANAGE rather than a role name: that permission is held
+    only by HR Manager in the role matrix, and keying off the capability
+    keeps this correct if the role set is ever reshaped.
+    """
+    return P.USER_MANAGE in user.permission_codes
 
 
 class TimeOffService:
@@ -61,19 +72,54 @@ class TimeOffService:
         )
         return list(self.db.execute(stmt).scalars().all())
 
-    def list_pending_for_manager(self, manager_user_id: uuid.UUID) -> list[TimeOffRequest]:
-        """Every SUBMITTED request from an employee linked to a User this
-        manager owns (User.managed_by_id == manager_user_id) - the manager's
-        approval queue."""
+    def list_pending_for_manager(
+        self, manager_user_id: uuid.UUID, *, org_wide: bool = False
+    ) -> list[TimeOffRequest]:
+        """The acting user's approval queue.
+
+        By default this is scoped to employees linked to a User the manager
+        owns (User.managed_by_id) - a Payroll Manager sees only their own
+        team. `org_wide` lifts that to every SUBMITTED request in the
+        organization, for a top-authority approver (HR Manager); see
+        `can_decide` for the matching write-side rule.
+        """
         stmt = (
             select(TimeOffRequest)
             .join(Employee, TimeOffRequest.employee_id == Employee.id)
-            .join(User, Employee.user_id == User.id)
-            .where(User.managed_by_id == manager_user_id)
+            .where(Employee.organization_id == self.organization_id)
             .where(TimeOffRequest.status == TimeOffStatus.SUBMITTED)
-            .order_by(TimeOffRequest.created_at.asc())
         )
+        if not org_wide:
+            stmt = stmt.join(User, Employee.user_id == User.id).where(
+                User.managed_by_id == manager_user_id
+            )
+        stmt = stmt.order_by(TimeOffRequest.created_at.asc())
         return list(self.db.execute(stmt).scalars().all())
+
+    def can_decide(self, request: TimeOffRequest, acting_user: User) -> bool:
+        """Who may approve/refuse a given request.
+
+        Two distinct authorities, matching the role matrix:
+        - an org-wide approver (HR Manager, holding TIMEOFF_APPROVE without
+          being anyone's delegated manager) may decide any request in the org;
+        - otherwise the acting user must be the assigned manager of the User
+          linked to the requesting employee (the delegated Payroll Manager
+          path), which stays strictly team-scoped.
+
+        Nobody may decide their own request, regardless of authority.
+        """
+        if request.employee.organization_id != self.organization_id:
+            return False
+
+        owner_user_id = request.employee.user_id
+        if owner_user_id is not None and owner_user_id == acting_user.id:
+            return False
+
+        if is_org_wide_approver(acting_user):
+            return True
+
+        owner = self.db.get(User, owner_user_id) if owner_user_id else None
+        return owner is not None and owner.managed_by_id == acting_user.id
 
     # -- create ----------------------------------------------------------------
 
@@ -112,7 +158,21 @@ class TimeOffService:
             if duration <= 0:
                 duration = Decimal((end_date - start_date).days + 1)
         else:
-            duration = Decimal((end_date - start_date).days + 1) * Decimal("8")
+            # Hour-based leave is summed from the employee's actual scheduled
+            # hours per day, not a flat assumption: a 6-hour Friday must not
+            # cost the same balance as an 8-hour Monday, and non-working days
+            # inside the range cost nothing.
+            duration = Decimal("0")
+            current = start_date
+            while current <= end_date:
+                duration += WorkingScheduleService.expected_hours_for_date(
+                    schedule, current
+                )
+                current += timedelta(days=1)
+            if duration <= 0:
+                raise ValidationError(
+                    "The selected dates contain no scheduled working hours."
+                )
 
         allocation: TimeOffAllocation | None = None
         if off_type.requires_allocation:
@@ -164,9 +224,7 @@ class TimeOffService:
                 "Only a submitted request can be approved or refused."
             )
 
-        owner_user_id = request.employee.user_id
-        owner = self.db.get(User, owner_user_id) if owner_user_id else None
-        if owner is None or owner.managed_by_id != acting_user.id:
+        if not self.can_decide(request, acting_user):
             raise PermissionDeniedError(
                 "You are not authorized to decide this employee's time off."
             )

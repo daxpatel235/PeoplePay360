@@ -45,19 +45,30 @@ function Chrome({ children }: { children: React.ReactNode }) {
  * A path with no matching nav item (e.g. "/dashboard" root landing) is
  * allowed through unchanged.
  */
-function useRouteGuard() {
+function useRouteGuard(): { allowed: boolean } {
   const pathname = usePathname();
   const router = useRouter();
   const { isLoading, isAuthenticated, can, role } = useAuth();
 
+  // Computed during render, not in the effect: redirecting is asynchronous,
+  // so a disallowed page would otherwise mount its view for one commit and
+  // fire the very API calls this guard exists to prevent - surfacing as a
+  // "Missing required permission(s)" toast before the redirect lands.
+  const allowed =
+    isLoading || !isAuthenticated
+      ? true
+      : (() => {
+          const key = tabForPath(pathname ?? "/dashboard");
+          const item = ALL_NAV_ITEMS.find((i) => i.key === key);
+          return !item || isNavItemVisible(item, can, role);
+        })();
+
   useEffect(() => {
-    if (isLoading || !isAuthenticated) return;
-    const key = tabForPath(pathname ?? "/dashboard");
-    const item = ALL_NAV_ITEMS.find((i) => i.key === key);
-    if (item && !isNavItemVisible(item, can, role)) {
-      router.replace(homePathForRole(can, role));
-    }
-  }, [pathname, isLoading, isAuthenticated, can, role, router]);
+    if (isLoading || !isAuthenticated || allowed) return;
+    router.replace(homePathForRole(can, role));
+  }, [allowed, isLoading, isAuthenticated, can, role, router]);
+
+  return { allowed };
 }
 
 export default function DashboardLayout({
@@ -72,9 +83,11 @@ export default function DashboardLayout({
     if (!isLoading && !isAuthenticated) router.replace("/login");
   }, [isLoading, isAuthenticated, router]);
 
-  useRouteGuard();
+  const { allowed } = useRouteGuard();
 
-  if (isLoading || !isAuthenticated) {
+  // `allowed` is false only while the redirect above is in flight; holding
+  // the children back keeps a disallowed view from ever mounting.
+  if (isLoading || !isAuthenticated || !allowed) {
     return (
       <div className="flex min-h-screen items-center justify-center text-[14px] text-pp-text-secondary">
         Loading…

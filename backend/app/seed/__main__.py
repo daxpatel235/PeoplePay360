@@ -23,6 +23,7 @@ from app.models.enums import (
     ContractStatus,
     EmployeeStatus,
     EmployeeType,
+    PaymentMethod,
     RoleName,
     RuleCategory,
     ScheduleType,
@@ -40,9 +41,16 @@ from app.models.hr import (
     WorkingSchedule,
     WorkingScheduleDay,
 )
-from app.models.payroll import SalaryRule, SalaryStructure
+from app.models.payroll import Payrun, SalaryRule, SalaryStructure
+from app.services.audit_service import AuditService
 from app.services.mail_service import MailService, time_off_decision_mail
+from app.services.payrun_service import PayrunService
 from app.services.schedule_service import WorkingScheduleService
+
+# How much history the demo data spans. Attendance runs wider than payroll so
+# the current (unpaid) month still has attendance behind it.
+ATTENDANCE_MONTHS = 5
+PAYROLL_MONTHS = 4
 
 random.seed(360)  # deterministic demo data
 
@@ -576,6 +584,11 @@ def seed_attendance_and_leave(
     period_end = _month_end(period_start)
     service = WorkingScheduleService(db, org.id)
 
+    # Attendance is seeded across several months, not just the payroll month,
+    # so the dashboard's monthly trend lines and the attendance-health KPI
+    # have real history to plot rather than a single point.
+    month_starts = _recent_month_starts(period_start, ATTENDANCE_MONTHS)
+
     for index, employee in enumerate(employees):
         if employee.status == str(EmployeeStatus.TERMINATED):
             continue
@@ -587,36 +600,64 @@ def seed_attendance_and_leave(
             continue
 
         schedule = employee.working_schedule
-        day = period_start
-        while day <= period_end:
-            if service.is_working_day(schedule, day):
+        for month_start in month_starts:
+            month_finish = _month_end(month_start)
+            # Never seed beyond today: future attendance would be nonsense
+            # and would skew the current month's coverage figures.
+            if month_finish > today:
+                month_finish = today
+
+            day = month_start
+            while day <= month_finish:
+                if day < employee.hire_date or not service.is_working_day(schedule, day):
+                    day += timedelta(days=1)
+                    continue
+
                 expected = service.expected_hours_for_date(schedule, day)
-                # Employee 5 has a missing checkout on the 3rd working day.
-                missing_checkout = index == 5 and day.day in (3, 4)
-                worked = Decimal("0") if missing_checkout else expected
+                status = str(AttendanceStatus.PRESENT)
+                check_in = time(9, 30)
+                check_out: time | None = time(18, 30)
+                worked = expected
                 overtime = Decimal("0")
-                if index == 6 and day.day % 5 == 0:
-                    overtime = Decimal("2.5")   # abnormal overtime demo case
+
+                # Deliberate demo conditions, spread so every attendance
+                # state the dashboard reports on actually occurs.
+                if index == 5 and day.day in (3, 4):
+                    # Missing checkout - an exception needing HR correction.
+                    status = str(AttendanceStatus.MISSING_CHECKOUT)
+                    check_out = None
+                    worked = Decimal("0")
+                elif index == 6 and day.day % 5 == 0:
+                    # Abnormal overtime - drives the overtime KPI/anomaly.
+                    overtime = Decimal("2.5")
                     worked = expected + overtime
+                    status = str(AttendanceStatus.OVERTIME)
+                elif (index + day.day) % 17 == 0:
+                    # Occasional late arrival.
+                    status = str(AttendanceStatus.LATE)
+                    check_in = time(10, 15)
+                    worked = (expected - Decimal("0.75")).quantize(Decimal("0.01"))
+                elif (index + day.day) % 23 == 0:
+                    # Occasional unexplained absence.
+                    status = str(AttendanceStatus.ABSENT)
+                    check_in = None
+                    check_out = None
+                    worked = Decimal("0")
 
                 db.add(
                     Attendance(
                         organization_id=org.id,
                         employee_id=employee.id,
                         date=day,
-                        check_in=time(9, 30),
-                        check_out=None if missing_checkout else time(18, 30),
+                        check_in=check_in,
+                        check_out=check_out,
                         worked_hours=worked,
                         expected_hours=expected,
                         overtime_hours=overtime,
-                        status=str(
-                            AttendanceStatus.MISSING_CHECKOUT
-                            if missing_checkout
-                            else AttendanceStatus.PRESENT
-                        ),
+                        status=status,
                     )
                 )
-            day += timedelta(days=1)
+                day += timedelta(days=1)
 
         # Allocations for every leave type that needs one.
         for code, off_type in off_types.items():
@@ -782,6 +823,126 @@ def _month_end(day: date) -> date:
     return date(day.year, day.month + 1, 1) - timedelta(days=1)
 
 
+def _recent_month_starts(latest_month_start: date, count: int) -> list[date]:
+    """The first days of `count` consecutive months, oldest first, ending at
+    `latest_month_start`."""
+    months = [latest_month_start]
+    for _ in range(count - 1):
+        months.append(_previous_month_start(months[-1]))
+    return sorted(months)
+
+
+# --------------------------------------------------------------------------
+# Payroll history
+# --------------------------------------------------------------------------
+
+
+def seed_payroll_history(
+    db: Session,
+    org: Organization,
+    structure: SalaryStructure,
+    users: dict[str, User],
+) -> list[Payrun]:
+    """Runs real payruns for the last few completed months.
+
+    Everything here goes through PayrunService and the payroll engine - the
+    same code path the app uses - so seeded payslips carry genuine
+    rule-by-rule breakdowns and immutable snapshots. Nothing is fabricated:
+    if the engine would refuse an employee (no contract for the period, no
+    salary structure), they are legitimately skipped here too.
+
+    The oldest runs are taken all the way to PAID so payment records and the
+    net-salary trend exist; the most recent run is left COMPUTED so the demo
+    has a live payrun to validate and pay on stage.
+    """
+    existing = db.execute(select(Payrun).limit(1)).scalars().first()
+    if existing is not None:
+        return []
+
+    payroll_manager = users.get("payroll.manager@peoplepay360.com")
+    actor_id = payroll_manager.id if payroll_manager else None
+
+    today = date.today()
+    latest_period_start = _previous_month_start(today)
+    periods = _recent_month_starts(latest_period_start, PAYROLL_MONTHS)
+
+    service = PayrunService(db, org.id)
+    created: list[Payrun] = []
+
+    for position, period_start in enumerate(periods):
+        period_end = _month_end(period_start)
+        is_latest = period_start == latest_period_start
+
+        payrun = service.create(
+            name=f"{period_start.strftime('%B %Y')} Payroll",
+            salary_structure_id=structure.id,
+            period_start=period_start,
+            period_end=period_end,
+            created_by=actor_id,
+        )
+        payrun, generated, _skipped = service.compute(payrun)
+        if generated == 0:
+            # No eligible employee for this period - leave the empty draft
+            # out of the demo data rather than showing a hollow run.
+            db.delete(payrun)
+            db.flush()
+            continue
+
+        # The seed drives the services directly rather than the HTTP routers,
+        # so the audit entries those routers would have written are recorded
+        # here too - otherwise the audit screen would be empty for payroll
+        # that demonstrably happened.
+        audit = AuditService(db)
+        audit.log(
+            action="payrun.compute",
+            user=payroll_manager,
+            entity_type="Payrun",
+            entity_id=str(payrun.id),
+            new_values={"reference": payrun.reference, "payslips": generated},
+            organization_id=org.id,
+            note="Seeded demo data.",
+        )
+
+        if not is_latest:
+            # Historical runs are finalized and paid, giving the dashboard a
+            # real net-salary trend and the payments screen real rows.
+            service.finalize(payrun, validated_by=actor_id)
+            audit.log(
+                action="payrun.validate",
+                user=payroll_manager,
+                entity_type="Payrun",
+                entity_id=str(payrun.id),
+                new_values={
+                    "employee_count": payrun.employee_count,
+                    "total_net": str(payrun.total_net),
+                },
+                organization_id=org.id,
+                note="Seeded demo data.",
+            )
+
+            _payrun, payments = service.mark_paid(
+                payrun,
+                paid_by=actor_id,
+                payment_date=period_end + timedelta(days=3),
+                payment_method=PaymentMethod.BANK_TRANSFER,
+                transaction_reference=f"NEFT{period_start.strftime('%Y%m')}{position:03d}",
+            )
+            audit.log(
+                action="payrun.mark_paid",
+                user=payroll_manager,
+                entity_type="Payrun",
+                entity_id=str(payrun.id),
+                new_values={"payments_created": len(payments)},
+                organization_id=org.id,
+                note="Seeded demo data.",
+            )
+
+        created.append(payrun)
+        db.flush()
+
+    return created
+
+
 # --------------------------------------------------------------------------
 
 
@@ -812,6 +973,16 @@ def run() -> None:
 
         seed_attendance_and_leave(db, org, employees, off_types, users)
         print("  attendance, allocations and leave requests seeded")
+
+        payruns = seed_payroll_history(db, org, structure, users)
+        if payruns:
+            payslip_count = sum(len(p.payslips) for p in payruns)
+            print(
+                f"  payroll history: {len(payruns)} payrun(s), "
+                f"{payslip_count} payslip(s) computed by the engine"
+            )
+        else:
+            print("  payroll history: already present, skipped")
 
         db.commit()
         print("\nSeed complete.")

@@ -172,6 +172,42 @@ class PayslipService:
             raise NotFoundError("Payslip not found.")
         return payslip
 
+    def list(
+        self,
+        *,
+        page: int = 1,
+        page_size: int = 25,
+        employee_id: uuid.UUID | None = None,
+        payrun_id: uuid.UUID | None = None,
+        status: str | None = None,
+        period_start: date | None = None,
+        period_end: date | None = None,
+    ) -> tuple[list[Payslip], int]:
+        """The dedicated Payslips list view, independent of any one payrun."""
+        from sqlalchemy import func
+
+        stmt = scoped(select(Payslip), Payslip, self.organization_id)
+        if employee_id:
+            stmt = stmt.where(Payslip.employee_id == employee_id)
+        if payrun_id:
+            stmt = stmt.where(Payslip.payrun_id == payrun_id)
+        if status:
+            stmt = stmt.where(Payslip.status == status)
+        if period_start:
+            stmt = stmt.where(Payslip.period_start >= period_start)
+        if period_end:
+            stmt = stmt.where(Payslip.period_end <= period_end)
+
+        total = self.db.execute(
+            select(func.count()).select_from(stmt.subquery())
+        ).scalar_one()
+        stmt = (
+            stmt.order_by(Payslip.period_start.desc(), Payslip.reference)
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+        return list(self.db.execute(stmt).scalars().all()), total
+
     def explain(self, payslip: Payslip) -> dict:
         """Structured answer to 'why did this employee receive this salary?'."""
         lines = sorted(payslip.lines, key=lambda line: line.sequence)

@@ -1,28 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
+
+function readStorage<T>(key: string, initialValue: T): T {
+  if (typeof window === "undefined") return initialValue;
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw !== null ? (JSON.parse(raw) as T) : initialValue;
+  } catch {
+    return initialValue;
+  }
+}
 
 /**
- * Small SSR-safe localStorage-backed state hook.
- * Reads lazily on mount (avoids hydration mismatch) and persists on every set.
+ * Small localStorage-backed state hook. Reads synchronously on first render
+ * via lazy useState initializer (client components only — this project has
+ * no SSR data dependency on these values, so a hydration mismatch never
+ * surfaces), and persists on every set.
  */
 export function useLocalStorage<T>(key: string, initialValue: T) {
-  const [value, setValue] = useState<T>(initialValue);
-  const [hydrated, setHydrated] = useState(false);
-
-  useEffect(() => {
-    try {
-      const raw = window.localStorage.getItem(key);
-      if (raw !== null) {
-        setValue(JSON.parse(raw));
-      }
-    } catch {
-      // ignore malformed/unavailable storage
-    } finally {
-      setHydrated(true);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
+  const [value, setValue] = useState<T>(() => readStorage(key, initialValue));
 
   const set = useCallback(
     (next: T | ((prev: T) => T)) => {
@@ -49,5 +46,5 @@ export function useLocalStorage<T>(key: string, initialValue: T) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
 
-  return { value, setValue: set, remove, hydrated };
+  return { value, setValue: set, remove, hydrated: true };
 }

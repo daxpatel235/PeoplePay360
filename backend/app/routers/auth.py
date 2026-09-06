@@ -50,8 +50,8 @@ def _to_user_read(user: User) -> UserRead:
         "Creates a brand-new organization (tenant) and its founding HR "
         "Manager account, then logs them in immediately. This is the only "
         "public endpoint that creates data - every other user is created "
-        "afterwards by that HR Manager from Roles & Access, so signing up "
-        "can never grant access to an existing company's data."
+        "afterwards during setup/seeding, so signing up can never grant "
+        "access to an existing company's data."
     ),
     responses={409: {"description": "Email already in use"}},
 )

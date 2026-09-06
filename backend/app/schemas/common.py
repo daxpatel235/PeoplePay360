@@ -18,6 +18,48 @@ class Envelope(BaseModel, Generic[T]):
     meta: dict[str, Any] | None = None
 
 
+# ---------------------------------------------------------------------------
+# Lifecycle request bodies, shared by every domain.
+#
+# This API never deletes operational records - see
+# app.services.archive_service. These are the request shapes for the actions
+# that replace deletion, and they live here rather than in hr.py or
+# payroll.py because both sides of the product use them.
+# ---------------------------------------------------------------------------
+
+
+class ArchiveRequest(BaseModel):
+    """Body for every archive action across the API."""
+
+    reason: str | None = Field(
+        None, max_length=255,
+        description="Why this record is being archived. Recorded on the "
+        "record and in the audit log; shown on the Archived tab.",
+    )
+
+
+class SetActiveRequest(BaseModel):
+    """Body for activate/deactivate toggles.
+
+    Distinct from archiving: `active` controls whether something is offered
+    for new work, archiving controls whether it appears in the workspace at
+    all. Deactivation is always available; archiving can be blocked by
+    references.
+    """
+
+    is_active: bool
+
+
+class DuplicateRequest(BaseModel):
+    """Body for duplicate actions, which need a fresh unique code."""
+
+    code: str = Field(min_length=1, max_length=50)
+    name: str | None = Field(
+        None, max_length=150,
+        description="Defaults to the source's name with '(copy)' appended.",
+    )
+
+
 class PageMeta(BaseModel):
     total: int
     page: int

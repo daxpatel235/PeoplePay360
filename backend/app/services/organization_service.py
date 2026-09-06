@@ -1,11 +1,16 @@
 """Organization (tenant) signup.
 
 POST /auth/register is the only public endpoint that creates data: it
-creates a brand-new Organization and its founding HR Manager account in one
-transaction. Every other user is created afterwards by that HR Manager via
-the Roles & Access screen (see UserManagementService) - there is no other
-way to join an existing organization, so a self-registration can never
-grant someone access to a company they don't already run.
+creates a brand-new Organization and its founding Admin account in one
+transaction. The founder is an Admin - the unlimited role - because at that
+moment they are the only person in the organization and must be able to set
+up everything.
+
+Every other user is created afterwards during setup/seeding - there is no
+other way to join an existing organization, so a self-registration can
+never grant someone access to a company they don't already run. Roles are
+assigned when an account is created and are fixed thereafter: the
+four-role matrix has no runtime management feature.
 """
 
 from __future__ import annotations
@@ -40,14 +45,14 @@ class OrganizationService:
         if self.db.execute(select(User).where(User.email == email_norm)).scalars().first():
             raise ConflictError(f"An account with email {email_norm} already exists.")
 
-        manager_role = self.db.execute(
-            select(Role).where(Role.name == str(RoleName.HR_MANAGER))
+        admin_role = self.db.execute(
+            select(Role).where(Role.name == str(RoleName.ADMIN))
         ).scalars().first()
-        if manager_role is None:
+        if admin_role is None:
             # Should never happen outside a broken deployment: the role
             # catalogue is seeded once at startup, not per-organization.
             raise ConflictError(
-                "The HR_MANAGER role has not been provisioned on this server.",
+                "The ADMIN role has not been provisioned on this server.",
                 code="ROLE_CATALOGUE_MISSING",
                 status_code=500,
             )
@@ -66,7 +71,7 @@ class OrganizationService:
             hashed_password=hash_password(password),
             is_active=True,
         )
-        user.roles = [manager_role]
+        user.roles = [admin_role]
         self.db.add(user)
         self.db.flush()
 

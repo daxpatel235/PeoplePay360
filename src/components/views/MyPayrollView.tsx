@@ -11,6 +11,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { api, ApiError } from "@/lib/api";
+import {
+  PayslipDownloadButton,
+  PayslipPrintButton,
+} from "@/components/payroll/PayslipDownloadButton";
 import { formatINR } from "@/lib/utils";
 import { toast } from "sonner";
 
@@ -166,6 +170,7 @@ export function MyPayrollView() {
                   <th className="px-3 py-2 text-right">Net Salary</th>
                   <th className="px-3 py-2">Status</th>
                   <th className="px-3 py-2">Payment</th>
+                  <th className="px-3 py-2 text-right">Payslip</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-pp-border-light">
@@ -193,6 +198,19 @@ export function MyPayrollView() {
                       ) : (
                         <span className="t-meta text-pp-text-muted">—</span>
                       )}
+                    </td>
+                    <td className="px-3 py-2">
+                      {/* Own payslip only: the server checks ownership, so
+                          this never exposes a colleague's document. */}
+                      <div className="flex items-center justify-end gap-1">
+                        <PayslipPrintButton payslipId={row.payslip_id} iconOnly />
+                        <PayslipDownloadButton
+                          payslipId={row.payslip_id}
+                          fallbackName={`${row.reference}.pdf`}
+                          variant="ghost"
+                          iconOnly
+                        />
+                      </div>
                     </td>
                   </tr>
                 ))}

@@ -17,6 +17,7 @@ from app.models.enums import RoleName
 # module too; test_api owns its definition (RBAC-seeded in-memory database).
 from tests.test_api import BASELINE_USER, auth_headers, client  # noqa: F401
 
+ADMIN = RoleName.ADMIN
 MANAGER = RoleName.HR_MANAGER
 PAYROLL_MANAGER = RoleName.HR_PAYROLL_MANAGER
 
@@ -67,8 +68,30 @@ def test_attendance_crud_and_derived_hours(client: TestClient):
     assert corrected.json()["data"]["worked_hours"] == "8.00"
     assert corrected.json()["data"]["correction_reason"] == "Left early"
 
-    deleted = client.delete(f"/api/v1/attendance/{record['id']}", headers=headers)
-    assert deleted.status_code == 200
+    # No DELETE: archiving withdraws the record from the register and every
+    # total, reversibly, instead of destroying payroll-relevant evidence.
+    archived = client.post(
+        f"/api/v1/attendance/{record['id']}/archive",
+        headers=headers,
+        json={"reason": "Entered against the wrong employee."},
+    )
+    assert archived.status_code == 200, archived.text
+    assert archived.json()["data"]["is_archived"] is True
+
+    # Gone from the default listing, present on the Archived tab.
+    listed = client.get("/api/v1/attendance", headers=headers).json()["data"]
+    assert record["id"] not in {a["id"] for a in listed["items"]}
+    archived_list = client.get(
+        "/api/v1/attendance?archived=true", headers=headers
+    ).json()["data"]
+    assert record["id"] in {a["id"] for a in archived_list["items"]}
+
+    # And it comes back exactly as it was.
+    restored = client.post(
+        f"/api/v1/attendance/{record['id']}/restore", headers=headers
+    )
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["data"]["is_archived"] is False
 
 
 def test_attendance_correction_without_reason_is_rejected(client: TestClient):
@@ -162,7 +185,8 @@ def test_contract_lifecycle_and_overlap_guard(client: TestClient):
 
 
 def test_salary_structure_and_rule_configuration(client: TestClient):
-    headers = auth_headers(client, MANAGER)
+    # Salary configuration is money, so it belongs to the Payroll Manager.
+    headers = auth_headers(client, PAYROLL_MANAGER)
 
     created = client.post(
         "/api/v1/salary-structures",
@@ -388,8 +412,9 @@ def test_working_schedule_weekly_hours_are_derived(client: TestClient):
     assert updated.json()["data"]["weekly_hours"] == "35.00"
 
 
-def test_schedule_in_use_cannot_be_deleted(client: TestClient):
-    """The seeded STD schedule is unused, but one assigned to an employee is."""
+def test_schedule_in_use_cannot_be_archived(client: TestClient):
+    """A schedule still assigned to an employee cannot be archived - it
+    defines how their attendance and payroll are measured."""
     headers = auth_headers(client, MANAGER)
     schedules = client.get("/api/v1/working-schedules", headers=headers).json()["data"]
     std = next(s for s in schedules if s["code"] == "STD")
@@ -402,9 +427,21 @@ def test_schedule_in_use_cannot_be_deleted(client: TestClient):
     )
     assert assign.status_code == 200, assign.text
 
-    resp = client.delete(f"/api/v1/working-schedules/{std['id']}", headers=headers)
+    resp = client.post(
+        f"/api/v1/working-schedules/{std['id']}/archive", headers=headers, json={}
+    )
     assert resp.status_code == 409
     assert resp.json()["error"]["code"] == "SCHEDULE_IN_USE"
+
+    # Deactivation is the always-available alternative: it stops the schedule
+    # being offered for new assignments without touching current ones.
+    deactivated = client.post(
+        f"/api/v1/working-schedules/{std['id']}/active",
+        headers=headers,
+        json={"is_active": False},
+    )
+    assert deactivated.status_code == 200, deactivated.text
+    assert deactivated.json()["data"]["active"] is False
 
 
 # --------------------------------------------------------------------------
@@ -412,7 +449,9 @@ def test_schedule_in_use_cannot_be_deleted(client: TestClient):
 # --------------------------------------------------------------------------
 
 
-def test_audit_log_records_writes_and_is_manager_only(client: TestClient):
+def test_audit_log_records_writes_and_is_admin_only(client: TestClient):
+    """The audit log is an administration surface: only Admin reads it,
+    even though both peers generate entries in it."""
     headers = auth_headers(client, MANAGER)
     employee_id = _first_employee_id(client, headers)
 
@@ -427,16 +466,19 @@ def test_audit_log_records_writes_and_is_manager_only(client: TestClient):
         },
     )
 
-    logs = client.get("/api/v1/audit-logs?action=attendance.create", headers=headers)
+    logs = client.get(
+        "/api/v1/audit-logs?action=attendance.create", headers=auth_headers(client, ADMIN)
+    )
     assert logs.status_code == 200, logs.text
     items = logs.json()["data"]["items"]
     assert len(items) == 1
     assert items[0]["entity_type"] == "Attendance"
     assert items[0]["actor_name"]
 
-    # A payroll manager has no audit:read.
-    denied = client.get("/api/v1/audit-logs", headers=auth_headers(client, PAYROLL_MANAGER))
-    assert denied.status_code == 403
+    # Neither peer manager has audit:read - that is Admin's alone.
+    for peer in (MANAGER, PAYROLL_MANAGER):
+        denied = client.get("/api/v1/audit-logs", headers=auth_headers(client, peer))
+        assert denied.status_code == 403
 
 
 # --------------------------------------------------------------------------

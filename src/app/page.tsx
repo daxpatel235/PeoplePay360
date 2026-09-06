@@ -22,7 +22,7 @@ import {
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
-import { homePathForRole } from "@/lib/nav-config";
+import { getRoleDashboardUrl } from "@/lib/role-routing";
 
 const MODULES = [
   {
@@ -88,19 +88,19 @@ const MODULES = [
 ];
 
 const CAPABILITIES = [
-  "Role-based access with four scoped roles: HR Manager, HR Payroll Manager, HR Payroll User, and Employee self-service",
+  "Separation of duties by design: HR approves people, payroll pays them, and neither can do the other's job",
+  "Four fixed roles — Admin, HR Payroll Manager, HR Manager, HR Payroll User — each with a set scope, enforced server-side on every request",
   "Every organization's data is isolated from every other — a real multi-tenant foundation, not a shared table with a filter",
-  "Permission changes made by an HR Manager in Roles & Access apply on the affected user's very next request",
-  "A full audit trail records who changed what, and when, across roles, permissions, and payroll actions",
+  "Nothing is ever deleted: records are archived, cancelled or deactivated, so history and its audit trail survive",
 ];
 
 export default function LandingPage() {
   const router = useRouter();
-  const { isAuthenticated, isLoading, can, role } = useAuth();
+  const { isAuthenticated, isLoading, role, roleCode } = useAuth();
 
   useEffect(() => {
-    if (!isLoading && isAuthenticated) router.replace(homePathForRole(can, role));
-  }, [isLoading, isAuthenticated, can, role, router]);
+    if (!isLoading && isAuthenticated) router.replace(getRoleDashboardUrl(roleCode || role));
+  }, [isLoading, isAuthenticated, role, roleCode, router]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -219,14 +219,16 @@ export default function LandingPage() {
               <LayoutDashboard className="h-4.5 w-4.5" />
             </div>
             <h2 className="t-page-title text-pp-text">
-              One HR Manager, full control over who sees what
+              Separation of duties, enforced by the server
             </h2>
             <p className="mt-3 t-body text-pp-text-secondary">
-              The account that creates an organization becomes its HR
-              Manager — the sole top authority for that organization.
-              From Roles &amp; Access, they see every HR Payroll Manager and
-              User, their current permissions, and can change either at any
-              time.
+              The account that creates an organization becomes its Admin.
+              Beneath it sit two specialists who do not overlap: an HR Manager
+              who runs people — hiring, contracts, schedules, leave approvals —
+              and an HR Payroll Manager who runs money — payruns, payslips
+              and payments. Each reads the other&apos;s data and neither can
+              change it, so approval and payment are never the same pair of
+              hands.
             </p>
             <ul className="mt-6 space-y-3">
               {CAPABILITIES.map((c) => (
@@ -245,20 +247,20 @@ export default function LandingPage() {
             <div className="space-y-3">
               {[
                 {
-                  role: "HR Manager",
-                  desc: "Full authority. Manages every employee, contract, payrun, and every other user's role and permissions.",
+                  role: "Admin",
+                  desc: "No limitations. Appoints both managers, sets anyone's permissions, and reads the audit log — the only role that spans people and money.",
                 },
                 {
                   role: "HR Payroll Manager",
-                  desc: "Runs and approves payroll — computes payruns, validates them, and marks payments as paid.",
+                  desc: "Runs payroll end to end — computes payruns, validates them, releases payments, and owns salary structures and rules. Reads people data; approves nothing.",
+                },
+                {
+                  role: "HR Manager",
+                  desc: "Runs people end to end — employees, contracts, schedules, attendance, and approves or refuses time off. Reads payroll; never runs it.",
                 },
                 {
                   role: "HR Payroll User",
-                  desc: "Self-service only — own profile, own payslips, own time-off requests, and a direct line to their HR Payroll Manager.",
-                },
-                {
-                  role: "Employee",
-                  desc: "Self-service baseline — own profile, own payslips, own attendance and time-off requests.",
+                  desc: "Self-service only — own profile, own payslips, own time-off requests, and a direct line to the manager they report to.",
                 },
               ].map((r) => (
                 <div
@@ -278,8 +280,8 @@ export default function LandingPage() {
       <section className="mx-auto max-w-6xl px-6 py-20 text-center">
         <h2 className="t-page-title text-pp-text">Set up your organization</h2>
         <p className="mx-auto mt-2 max-w-md t-body text-pp-text-secondary">
-          Create an account for your company and its founding HR Manager in
-          under a minute.
+          Create an account for your company and its founding Admin in under a
+          minute.
         </p>
         <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <Button

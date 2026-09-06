@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import ConflictError, NotFoundError
 from app.core.tenancy import scoped
+from app.models.auth import User
 from app.models.enums import (
     ContractStatus,
     EmployeeStatus,
@@ -27,6 +28,7 @@ from app.models.hr import (
     TimeOffType,
 )
 from app.models.payroll import Payslip
+from app.services.archive_service import ArchiveService
 from app.services.contract_resolver import ContractResolver
 
 ZERO = Decimal("0")
@@ -56,8 +58,13 @@ class EmployeeService:
         employee_type: str | None = None,
         sort_by: str | None = None,
         sort_order: str = "asc",
+        archived: bool = False,
     ) -> tuple[list[Employee], int]:
+        """`archived` switches the listing between the active workspace and
+        the Archived tab. Archived records are never destroyed - see
+        app.services.archive_service."""
         stmt = scoped(select(Employee), Employee, self.organization_id)
+        stmt = stmt.where(Employee.is_archived.is_(archived))
 
         if search:
             like = f"%{search.lower()}%"
@@ -126,20 +133,116 @@ class EmployeeService:
         self.db.flush()
         return employee
 
-    def delete(self, employee: Employee) -> None:
-        has_payslips = self.db.execute(
+    # -- lifecycle: archive instead of delete ------------------------------
+    #
+    # There is no delete() on this service any more. An employee is the root
+    # of payslips, contracts, attendance and leave history; destroying one
+    # would take all of it. The reversible actions below cover every reason
+    # someone would previously have reached for "delete".
+
+    def archive(
+        self, employee: Employee, *, actor: User | None = None, reason: str | None = None
+    ) -> Employee:
+        """Removes an employee from the active workspace, reversibly.
+
+        An employee still on an ACTIVE contract cannot be archived: ending
+        the employment relationship is a deliberate, separate act
+        (terminate()), and archiving first would hide someone who is still
+        being paid.
+        """
+        active_contract = self.db.execute(
             select(func.count())
-            .select_from(Payslip)
-            .where(Payslip.employee_id == employee.id)
+            .select_from(Contract)
+            .where(Contract.employee_id == employee.id)
+            .where(Contract.status == str(ContractStatus.ACTIVE))
         ).scalar_one()
-        if has_payslips:
+        if active_contract:
             raise ConflictError(
-                "Employee has payroll history and cannot be deleted. "
-                "Set status to TERMINATED instead.",
-                code="EMPLOYEE_HAS_PAYROLL_HISTORY",
+                "This employee still has an active contract. Terminate the "
+                "contract first, then archive the employee.",
+                code="EMPLOYEE_HAS_ACTIVE_CONTRACT",
             )
-        self.db.delete(employee)
+        return ArchiveService(self.db).archive(employee, actor=actor, reason=reason)
+
+    def restore(self, employee: Employee, *, actor: User | None = None) -> Employee:
+        """Returns an archived employee to the active workspace."""
+        return ArchiveService(self.db).restore(employee, actor=actor)
+
+    def terminate(
+        self,
+        employee: Employee,
+        *,
+        termination_date: date | None = None,
+        reason: str | None = None,
+    ) -> Employee:
+        """Ends employment: sets TERMINATED and closes any active contract.
+
+        Payroll history is untouched - a terminated employee keeps every
+        payslip they ever received, which is exactly why this exists instead
+        of a delete.
+        """
+        if employee.status == str(EmployeeStatus.TERMINATED):
+            raise ConflictError(
+                "This employee is already terminated.", code="ALREADY_TERMINATED"
+            )
+        effective = termination_date or date.today()
+        employee.status = str(EmployeeStatus.TERMINATED)
+        employee.termination_date = effective
+
+        contracts = self.db.execute(
+            select(Contract)
+            .where(Contract.employee_id == employee.id)
+            .where(Contract.status == str(ContractStatus.ACTIVE))
+        ).scalars().all()
+        for contract in contracts:
+            contract.status = str(ContractStatus.TERMINATED)
+            if contract.end_date is None or contract.end_date > effective:
+                contract.end_date = effective
+        # `reason` is recorded by the router in the audit log rather than on
+        # the employee row - Employee has no free-text notes column, and the
+        # audit trail is where a termination reason belongs anyway.
+
         self.db.flush()
+        return employee
+
+    def reactivate(self, employee: Employee) -> Employee:
+        """Brings a terminated or inactive employee back to ACTIVE.
+
+        Their previous contracts stay closed - a returning employee gets a
+        new contract, which keeps the payroll history of each engagement
+        separate and correct.
+        """
+        if employee.status == str(EmployeeStatus.ACTIVE):
+            raise ConflictError(
+                "This employee is already active.", code="ALREADY_ACTIVE"
+            )
+        employee.status = str(EmployeeStatus.ACTIVE)
+        employee.termination_date = None
+        self.db.flush()
+        return employee
+
+    def set_status(self, employee: Employee, status: str) -> Employee:
+        """Moves an employee between ACTIVE / ON_LEAVE / INACTIVE.
+
+        TERMINATED is deliberately not settable here - it has side effects
+        on contracts and goes through terminate() so those can never be
+        skipped.
+        """
+        allowed = {
+            str(EmployeeStatus.ACTIVE),
+            str(EmployeeStatus.ON_LEAVE),
+            str(EmployeeStatus.INACTIVE),
+        }
+        if status not in allowed:
+            raise ConflictError(
+                f"'{status}' cannot be set here. Use terminate() to end employment.",
+                code="INVALID_STATUS_TRANSITION",
+            )
+        employee.status = status
+        if status == str(EmployeeStatus.ACTIVE):
+            employee.termination_date = None
+        self.db.flush()
+        return employee
 
     # -- 360 overview ------------------------------------------------------
 
@@ -232,6 +335,7 @@ class EmployeeService:
                 .where(Attendance.employee_id == employee_id)
                 .where(Attendance.date >= start)
                 .where(Attendance.date <= end)
+                .where(Attendance.is_archived.is_(False))
             ).scalars().all()
         )
         present = sum(1 for r in rows if r.status in ("PRESENT", "LATE", "OVERTIME"))

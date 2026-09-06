@@ -19,15 +19,19 @@ from app.routers import attendance as attendance_router
 from app.routers import audit as audit_router
 from app.routers import auth as auth_router
 from app.routers import contracts as contracts_router
+from app.routers import documents as documents_router
 from app.routers import employees as employees_router
 from app.routers import me as me_router
+from app.routers import notifications as notifications_router
+from app.routers import onboarding as onboarding_router
+from app.routers import organization as organization_router
 from app.routers import payroll as payroll_router
 from app.routers import payruns as payruns_router
 from app.routers import payslips as payslips_router
+from app.routers import recruitment as recruitment_router
 from app.routers import salary_structures as salary_structures_router
 from app.routers import timeoff as timeoff_router
 from app.routers import timeoff_admin as timeoff_admin_router
-from app.routers import users as users_router
 from app.routers import working_schedules as working_schedules_router
 
 logging.basicConfig(
@@ -129,11 +133,15 @@ app.include_router(salary_structures_router.router, prefix=API_PREFIX)
 app.include_router(payruns_router.router, prefix=API_PREFIX)
 app.include_router(payslips_router.router, prefix=API_PREFIX)
 app.include_router(payroll_router.router, prefix=API_PREFIX)
-app.include_router(users_router.router, prefix=API_PREFIX)
 app.include_router(audit_router.router, prefix=API_PREFIX)
 app.include_router(analytics_router.router, prefix=API_PREFIX)
 app.include_router(working_schedules_router.router, prefix=API_PREFIX)
 app.include_router(me_router.router, prefix=API_PREFIX)
+app.include_router(organization_router.router, prefix=API_PREFIX)
+app.include_router(recruitment_router.router, prefix=API_PREFIX)
+app.include_router(onboarding_router.router, prefix=API_PREFIX)
+app.include_router(documents_router.router, prefix=API_PREFIX)
+app.include_router(notifications_router.router, prefix=API_PREFIX)
 # Registered before the approval router: its static /time-off/types and
 # /time-off/allocations paths must be matched before that router's
 # /time-off/{request_id} parameter can swallow them.

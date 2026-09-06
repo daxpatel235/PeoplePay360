@@ -1,7 +1,6 @@
 """An HR Payroll Manager's time-off approval queue: only requests from the
 employees linked to their own assigned HR Payroll Users (see
-TimeOffService.list_pending_for_manager) - never another manager's team,
-mirroring the same strict split as Roles & Access.
+TimeOffService.list_pending_for_manager) - never another manager's team.
 
 Deciding a request sends the requester an in-app "mail" (see MailService)
 with the outcome - the closest thing this app has to a notification, since

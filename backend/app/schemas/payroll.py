@@ -74,6 +74,9 @@ class SalaryRuleRead(SalaryRuleBase):
 
     id: uuid.UUID
     salary_structure_id: uuid.UUID
+    is_archived: bool = False
+    archived_at: datetime | None = None
+    archive_reason: str | None = None
 
 
 class SalaryRuleOrderItem(BaseModel):
@@ -119,6 +122,9 @@ class SalaryStructureRead(SalaryStructureBase):
     id: uuid.UUID
     rule_count: int
     rules: list[SalaryRuleRead] = Field(default_factory=list)
+    is_archived: bool = False
+    archived_at: datetime | None = None
+    archive_reason: str | None = None
 
 
 # --------------------------------------------------------------------------
@@ -309,6 +315,23 @@ class PaymentRead(BaseModel):
     transaction_reference: str | None
     status: PaymentStatus
     notes: str | None
+
+
+class PaymentImportRowError(BaseModel):
+    row: int
+    message: str
+    data: dict[str, Any] | None = None
+
+
+class PaymentImportResult(BaseModel):
+    total_rows: int
+    successful_count: int
+    failed_count: int
+    created_count: int
+    updated_count: int
+    errors: list[PaymentImportRowError] = []
+    payments: list[PaymentRead] = []
+
 
 
 # --------------------------------------------------------------------------

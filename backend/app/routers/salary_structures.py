@@ -15,7 +15,13 @@ from fastapi import APIRouter, Depends, Query, Request, status
 
 from app.core.dependencies import CurrentOrgId, DbSession, require_permission
 from app.core.permissions import P
-from app.schemas.common import Envelope, Page
+from app.schemas.common import (
+    ArchiveRequest,
+    DuplicateRequest,
+    Envelope,
+    Page,
+    SetActiveRequest,
+)
 from app.schemas.payroll import (
     SalaryRuleCreate,
     SalaryRuleRead,
@@ -40,7 +46,11 @@ router = APIRouter(prefix="/salary-structures", tags=["Salary Configuration"])
     "",
     response_model=Envelope[Page[SalaryStructureRead]],
     summary="List salary structures",
-    description="Includes each structure's rule count and its rules.",
+    description=(
+        "Includes each structure's rule count and its rules. Pass "
+        "`archived=true` for the Archived tab - archived structures are "
+        "hidden here by default but are never deleted."
+    ),
 )
 def list_structures(
     db: DbSession,
@@ -49,9 +59,10 @@ def list_structures(
     page: int = Query(1, ge=1),
     page_size: int = Query(25, ge=1, le=200),
     active_only: bool = False,
+    archived: bool = Query(False, description="Show archived structures instead."),
 ):
     items, total = SalaryStructureService(db, org_id).list(
-        page=page, page_size=page_size, active_only=active_only
+        page=page, page_size=page_size, active_only=active_only, archived=archived
     )
     return Envelope(
         data=Page.build(
@@ -147,35 +158,159 @@ def update_structure(
     )
 
 
-@router.delete(
-    "/{structure_id}",
-    response_model=Envelope[dict],
-    summary="Delete a salary structure",
-    description="Refused when any payrun references the structure.",
+# ---------------------------------------------------------------------------
+# Structure lifecycle - this API has no salary structure DELETE. Past
+# payruns are only explicable against the structure that produced them.
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/{structure_id}/archive",
+    response_model=Envelope[SalaryStructureRead],
+    summary="Archive a salary structure (reversible)",
+    description=(
+        "Hides a structure from the workspace. Refused when any payrun "
+        "references it - deactivate it instead to stop it being offered for "
+        "new payruns while its history stays explicable."
+    ),
     responses={409: {"description": "Structure is used by a payrun"}},
 )
-def delete_structure(
+def archive_structure(
     structure_id: uuid.UUID,
+    payload: ArchiveRequest,
     request: Request,
     db: DbSession,
     org_id: CurrentOrgId,
     user: Annotated[Any, Depends(require_permission(P.SALARY_STRUCTURE_DELETE))],
 ):
     service = SalaryStructureService(db, org_id)
-    structure = service.get(structure_id)
-    snapshot = {"code": structure.code, "name": structure.name}
-    service.delete(structure)
-
+    structure = service.archive(
+        service.get(structure_id), actor=user, reason=payload.reason
+    )
     AuditService(db).log(
-        action="salary_structure.delete",
+        action="salary_structure.archive",
         user=user,
         entity_type="SalaryStructure",
         entity_id=str(structure_id),
-        old_values=snapshot,
+        new_values={"code": structure.code, "reason": payload.reason},
         ip_address=request.client.host if request.client else None,
     )
     db.commit()
-    return Envelope(data={"deleted": True}, message="Salary structure deleted.")
+    return Envelope(
+        data=SalaryStructureRead.model_validate(structure),
+        message=f"Structure {structure.code} archived. Restore at any time.",
+    )
+
+
+@router.post(
+    "/{structure_id}/restore",
+    response_model=Envelope[SalaryStructureRead],
+    summary="Restore an archived salary structure",
+)
+def restore_structure(
+    structure_id: uuid.UUID,
+    request: Request,
+    db: DbSession,
+    org_id: CurrentOrgId,
+    user: Annotated[Any, Depends(require_permission(P.SALARY_STRUCTURE_UPDATE))],
+):
+    service = SalaryStructureService(db, org_id)
+    structure = service.restore(service.get(structure_id), actor=user)
+    AuditService(db).log(
+        action="salary_structure.restore",
+        user=user,
+        entity_type="SalaryStructure",
+        entity_id=str(structure_id),
+        new_values={"code": structure.code},
+        ip_address=request.client.host if request.client else None,
+    )
+    db.commit()
+    return Envelope(
+        data=SalaryStructureRead.model_validate(structure),
+        message=f"Structure {structure.code} restored.",
+    )
+
+
+@router.post(
+    "/{structure_id}/active",
+    response_model=Envelope[SalaryStructureRead],
+    summary="Activate or deactivate a salary structure",
+    description=(
+        "Deactivating stops a structure being offered for new payruns "
+        "without touching any payrun already computed against it."
+    ),
+)
+def set_structure_active(
+    structure_id: uuid.UUID,
+    payload: SetActiveRequest,
+    request: Request,
+    db: DbSession,
+    org_id: CurrentOrgId,
+    user: Annotated[Any, Depends(require_permission(P.SALARY_STRUCTURE_UPDATE))],
+):
+    service = SalaryStructureService(db, org_id)
+    structure = service.set_active(service.get(structure_id), payload.is_active)
+    AuditService(db).log(
+        action="salary_structure.active_set",
+        user=user,
+        entity_type="SalaryStructure",
+        entity_id=str(structure_id),
+        new_values={"active": structure.active},
+        ip_address=request.client.host if request.client else None,
+    )
+    db.commit()
+    verb = "activated" if payload.is_active else "deactivated"
+    return Envelope(
+        data=SalaryStructureRead.model_validate(structure),
+        message=f"Structure {structure.code} {verb}.",
+    )
+
+
+@router.post(
+    "/{structure_id}/duplicate",
+    response_model=Envelope[SalaryStructureRead],
+    status_code=status.HTTP_201_CREATED,
+    summary="Duplicate a salary structure with all its rules",
+    description=(
+        "This is how a new revision is made: duplicate, adjust the copy, "
+        "then point new payruns at it. The original is untouched, so "
+        "historical payruns stay reproducible."
+    ),
+    responses={409: {"description": "Structure code already in use"}},
+)
+def duplicate_structure(
+    structure_id: uuid.UUID,
+    payload: DuplicateRequest,
+    request: Request,
+    db: DbSession,
+    org_id: CurrentOrgId,
+    user: Annotated[Any, Depends(require_permission(P.SALARY_STRUCTURE_CREATE))],
+):
+    service = SalaryStructureService(db, org_id)
+    source = service.get(structure_id)
+    clone = service.duplicate(
+        source,
+        code=payload.code.strip().upper(),
+        name=payload.name or f"{source.name} (copy)",
+    )
+    AuditService(db).log(
+        action="salary_structure.duplicate",
+        user=user,
+        entity_type="SalaryStructure",
+        entity_id=str(clone.id),
+        new_values={
+            "code": clone.code,
+            "copied_from": source.code,
+            "rules": len(clone.rules),
+        },
+        ip_address=request.client.host if request.client else None,
+    )
+    db.commit()
+    return Envelope(
+        data=SalaryStructureRead.model_validate(clone),
+        message=f"Structure {clone.code} created from {source.code} with "
+        f"{len(clone.rules)} rule(s).",
+    )
 
 
 # --------------------------------------------------------------------------
@@ -325,18 +460,27 @@ def reorder_rules(
     )
 
 
-@router.delete(
-    "/{structure_id}/rules/{rule_id}",
-    response_model=Envelope[dict],
-    summary="Delete a salary rule",
+# ---------------------------------------------------------------------------
+# Rule lifecycle - no DELETE here either. Archiving a rule deactivates it, so
+# the engine stops applying it immediately; past payslips are unaffected
+# because each line snapshots the rule's name, code and formula.
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/{structure_id}/rules/{rule_id}/archive",
+    response_model=Envelope[SalaryRuleRead],
+    summary="Archive a salary rule (reversible)",
     description=(
-        "Safe for payroll history: existing payslip lines snapshot the rule's "
-        "name, code and formula, so past payslips remain fully readable."
+        "Removes a rule from the structure and deactivates it, so the engine "
+        "stops applying it from the next computation. Past payslips remain "
+        "fully readable - each line snapshots the rule it was computed from."
     ),
 )
-def delete_rule(
+def archive_rule(
     structure_id: uuid.UUID,
     rule_id: uuid.UUID,
+    payload: ArchiveRequest,
     request: Request,
     db: DbSession,
     org_id: CurrentOrgId,
@@ -344,17 +488,130 @@ def delete_rule(
 ):
     service = SalaryStructureService(db, org_id)
     structure = service.get(structure_id)
-    rule = service.get_rule(structure, rule_id)
-    snapshot = {"code": rule.code, "name": rule.name, "category": rule.category}
-    service.delete_rule(rule)
-
+    rule = service.archive_rule(
+        service.get_rule(structure, rule_id), actor=user, reason=payload.reason
+    )
     AuditService(db).log(
-        action="salary_rule.delete",
+        action="salary_rule.archive",
         user=user,
         entity_type="SalaryRule",
         entity_id=str(rule_id),
-        old_values=snapshot,
+        new_values={"code": rule.code, "reason": payload.reason},
         ip_address=request.client.host if request.client else None,
     )
     db.commit()
-    return Envelope(data={"deleted": True}, message="Salary rule deleted.")
+    return Envelope(
+        data=SalaryRuleRead.model_validate(rule),
+        message=f"Rule {rule.code} archived. Restore at any time.",
+    )
+
+
+@router.post(
+    "/{structure_id}/rules/{rule_id}/restore",
+    response_model=Envelope[SalaryRuleRead],
+    summary="Restore an archived salary rule",
+    description="Reactivates the rule, so the engine applies it again.",
+)
+def restore_rule(
+    structure_id: uuid.UUID,
+    rule_id: uuid.UUID,
+    request: Request,
+    db: DbSession,
+    org_id: CurrentOrgId,
+    user: Annotated[Any, Depends(require_permission(P.SALARY_RULE_UPDATE))],
+):
+    service = SalaryStructureService(db, org_id)
+    structure = service.get(structure_id)
+    rule = service.restore_rule(service.get_rule(structure, rule_id), actor=user)
+    AuditService(db).log(
+        action="salary_rule.restore",
+        user=user,
+        entity_type="SalaryRule",
+        entity_id=str(rule_id),
+        new_values={"code": rule.code},
+        ip_address=request.client.host if request.client else None,
+    )
+    db.commit()
+    return Envelope(
+        data=SalaryRuleRead.model_validate(rule),
+        message=f"Rule {rule.code} restored and reactivated.",
+    )
+
+
+@router.post(
+    "/{structure_id}/rules/{rule_id}/active",
+    response_model=Envelope[SalaryRuleRead],
+    summary="Activate or deactivate a salary rule",
+    description=(
+        "Toggles whether the engine applies this rule while leaving it "
+        "visible in the structure - the quickest way to test a payroll "
+        "variant without editing anything."
+    ),
+)
+def set_rule_active(
+    structure_id: uuid.UUID,
+    rule_id: uuid.UUID,
+    payload: SetActiveRequest,
+    request: Request,
+    db: DbSession,
+    org_id: CurrentOrgId,
+    user: Annotated[Any, Depends(require_permission(P.SALARY_RULE_UPDATE))],
+):
+    service = SalaryStructureService(db, org_id)
+    structure = service.get(structure_id)
+    rule = service.set_rule_active(
+        service.get_rule(structure, rule_id), payload.is_active
+    )
+    AuditService(db).log(
+        action="salary_rule.active_set",
+        user=user,
+        entity_type="SalaryRule",
+        entity_id=str(rule_id),
+        new_values={"code": rule.code, "active": rule.active},
+        ip_address=request.client.host if request.client else None,
+    )
+    db.commit()
+    verb = "activated" if payload.is_active else "deactivated"
+    return Envelope(
+        data=SalaryRuleRead.model_validate(rule), message=f"Rule {rule.code} {verb}."
+    )
+
+
+@router.post(
+    "/{structure_id}/rules/{rule_id}/duplicate",
+    response_model=Envelope[SalaryRuleRead],
+    status_code=status.HTTP_201_CREATED,
+    summary="Duplicate a salary rule",
+    description=(
+        "Copies a rule within its structure, placed immediately after the "
+        "original. The copy arrives INACTIVE so it cannot silently start "
+        "adding to everyone's pay - activate it when it is ready."
+    ),
+    responses={409: {"description": "Rule code already exists in this structure"}},
+)
+def duplicate_rule(
+    structure_id: uuid.UUID,
+    rule_id: uuid.UUID,
+    payload: DuplicateRequest,
+    request: Request,
+    db: DbSession,
+    org_id: CurrentOrgId,
+    user: Annotated[Any, Depends(require_permission(P.SALARY_RULE_CREATE))],
+):
+    service = SalaryStructureService(db, org_id)
+    structure = service.get(structure_id)
+    source = service.get_rule(structure, rule_id)
+    clone = service.duplicate_rule(structure, source, code=payload.code)
+    AuditService(db).log(
+        action="salary_rule.duplicate",
+        user=user,
+        entity_type="SalaryRule",
+        entity_id=str(clone.id),
+        new_values={"code": clone.code, "copied_from": source.code},
+        ip_address=request.client.host if request.client else None,
+    )
+    db.commit()
+    return Envelope(
+        data=SalaryRuleRead.model_validate(clone),
+        message=f"Rule {clone.code} created from {source.code} (inactive).",
+    )

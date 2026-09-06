@@ -40,8 +40,8 @@ function Chrome({ children }: { children: React.ReactNode }) {
  * on? Mirrors the Sidebar's visibility filter (via isNavItemVisible) so the
  * two can't drift, but here it's enforced, not just used to hide a link -
  * closing the gap where a Payroll User could reach any module (Employees,
- * Payruns, Roles & Access, ...) by typing the URL directly, using
- * back/forward, or a bookmark, even though the sidebar never showed it.
+ * Payruns, Reports, ...) by typing the URL directly, using back/forward,
+ * or a bookmark, even though the sidebar never showed it.
  *
  * Nested routes are covered because tabForPath keys off the first path
  * segment, so "/employees/<id>" is gated exactly like "/employees". A path

@@ -22,7 +22,7 @@ from app.core.dependencies import (
     require_permission,
 )
 from app.core.permissions import P
-from app.schemas.common import Envelope, Page
+from app.schemas.common import ArchiveRequest, Envelope, Page
 from app.schemas.hr import AttendanceCreate, AttendanceRead, AttendanceUpdate
 from app.services.attendance_service import AttendanceService
 from app.services.audit_service import AuditService
@@ -37,7 +37,9 @@ router = APIRouter(prefix="/attendance", tags=["Attendance"])
     description=(
         "Paginated attendance with filtering by `employee_id`, `date_from`, "
         "`date_to` and `status` - the source for both the global Attendance "
-        "list and the filtered view opened from an Employee form."
+        "list and the filtered view opened from an Employee form. Pass "
+        "`archived=true` to see records withdrawn from the register; they "
+        "are excluded from every total but are never deleted."
     ),
 )
 def list_attendance(
@@ -50,6 +52,7 @@ def list_attendance(
     date_from: date | None = None,
     date_to: date | None = None,
     status_filter: str | None = Query(None, alias="status"),
+    archived: bool = Query(False, description="Show archived records instead."),
 ):
     items, total = AttendanceService(db, org_id).list(
         page=page,
@@ -58,6 +61,7 @@ def list_attendance(
         date_from=date_from,
         date_to=date_to,
         status=status_filter,
+        archived=archived,
     )
     return Envelope(
         data=Page.build(
@@ -179,34 +183,89 @@ def correct_attendance(
     )
 
 
-@router.delete(
-    "/{attendance_id}",
-    response_model=Envelope[dict],
-    summary="Delete an attendance record",
+# ---------------------------------------------------------------------------
+# Lifecycle - no attendance DELETE. Attendance drives worked-days and
+# therefore pay, so a record entered in error is archived (withdrawn from
+# every total, evidence retained) rather than destroyed. Correcting it via
+# PATCH is usually the better answer, and records who changed what and why.
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/{attendance_id}/archive",
+    response_model=Envelope[AttendanceRead],
+    summary="Archive an attendance record (reversible)",
+    description=(
+        "Withdraws the record from the register: it stops counting toward "
+        "worked hours, overtime and payroll, but is never destroyed and can "
+        "be restored. Archiving also frees that employee's day, so a "
+        "mistaken entry can be re-recorded correctly."
+    ),
 )
-def delete_attendance(
+def archive_attendance(
     attendance_id: uuid.UUID,
+    payload: ArchiveRequest,
     request: Request,
     db: DbSession,
     org_id: CurrentOrgId,
     user: Annotated[Any, Depends(require_permission(P.ATTENDANCE_DELETE))],
 ):
     service = AttendanceService(db, org_id)
-    record = service.get(attendance_id)
-    snapshot = {
-        "employee_id": str(record.employee_id),
-        "date": record.date.isoformat(),
-        "worked_hours": str(record.worked_hours),
-    }
-    service.delete(record)
-
+    record = service.archive(
+        service.get(attendance_id), actor=user, reason=payload.reason
+    )
     AuditService(db).log(
-        action="attendance.delete",
+        action="attendance.archive",
         user=user,
         entity_type="Attendance",
         entity_id=str(attendance_id),
-        old_values=snapshot,
+        new_values={
+            "employee_id": str(record.employee_id),
+            "date": record.date.isoformat(),
+            "worked_hours": str(record.worked_hours),
+            "reason": payload.reason,
+        },
         ip_address=request.client.host if request.client else None,
     )
     db.commit()
-    return Envelope(data={"deleted": True}, message="Attendance record deleted.")
+    return Envelope(
+        data=AttendanceRead.model_validate(record),
+        message=f"Attendance for {record.date.isoformat()} archived.",
+    )
+
+
+@router.post(
+    "/{attendance_id}/restore",
+    response_model=Envelope[AttendanceRead],
+    summary="Restore an archived attendance record",
+    description=(
+        "Returns the record to the register, where it counts toward worked "
+        "hours again. Refused if another record now occupies that employee's "
+        "day - resolve the duplicate first."
+    ),
+)
+def restore_attendance(
+    attendance_id: uuid.UUID,
+    request: Request,
+    db: DbSession,
+    org_id: CurrentOrgId,
+    user: Annotated[Any, Depends(require_permission(P.ATTENDANCE_UPDATE))],
+):
+    service = AttendanceService(db, org_id)
+    record = service.restore(service.get(attendance_id), actor=user)
+    AuditService(db).log(
+        action="attendance.restore",
+        user=user,
+        entity_type="Attendance",
+        entity_id=str(attendance_id),
+        new_values={
+            "employee_id": str(record.employee_id),
+            "date": record.date.isoformat(),
+        },
+        ip_address=request.client.host if request.client else None,
+    )
+    db.commit()
+    return Envelope(
+        data=AttendanceRead.model_validate(record),
+        message=f"Attendance for {record.date.isoformat()} restored.",
+    )

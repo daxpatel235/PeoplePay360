@@ -26,7 +26,12 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import GUID, Base, JSONBType, TZDateTime
-from app.models.base import OrgScopedMixin, TimestampMixin, UUIDMixin
+from app.models.base import (
+    ArchivableMixin,
+    OrgScopedMixin,
+    TimestampMixin,
+    UUIDMixin,
+)
 from app.models.enums import (
     ComputationType,
     PaymentMethod,
@@ -40,7 +45,7 @@ if TYPE_CHECKING:
     from app.models.hr import Contract, Employee
 
 
-class SalaryStructure(OrgScopedMixin, UUIDMixin, TimestampMixin, Base):
+class SalaryStructure(OrgScopedMixin, ArchivableMixin, UUIDMixin, TimestampMixin, Base):
     __tablename__ = "salary_structures"
     __table_args__ = (
         UniqueConstraint("organization_id", "code", name="uq_structure_org_code"),
@@ -66,7 +71,7 @@ class SalaryStructure(OrgScopedMixin, UUIDMixin, TimestampMixin, Base):
         return len(self.rules)
 
 
-class SalaryRule(UUIDMixin, TimestampMixin, Base):
+class SalaryRule(ArchivableMixin, UUIDMixin, TimestampMixin, Base):
     """A single configurable salary component.
 
     Rules are never hardcoded in the engine: the engine loads the active rules

@@ -301,7 +301,7 @@ export function SalaryRulesView() {
 
       <Toolbar>
         <Select
-          value={structureId ?? undefined}
+          value={structureId}
           onValueChange={(v) => v && setStructureId(v)}
         >
           <SelectTrigger className="w-[240px]">

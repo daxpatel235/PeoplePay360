@@ -1,52 +1,45 @@
 "use client";
 
+/**
+ * Payroll reporting for the people who actually reconcile payroll.
+ *
+ * Deliberately no charts. A pie of headcount and a line of gross-vs-net look
+ * impressive and answer nothing an HR or payroll manager asks: they need the
+ * exact figure per department, the month-on-month movement in rupees, and a
+ * CSV they can hand to finance. So this screen is precise numbers in tables -
+ * the same rows the export contains, visible on screen rather than hidden
+ * behind a download.
+ */
+
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  BarChart,
-  Bar,
-  LineChart,
-  Line,
-  PieChart,
-  Pie,
-  Cell,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-  Legend,
-} from "recharts";
-import { Download } from "lucide-react";
+import { Download, TrendingUp, TrendingDown, Minus } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import type { ReportRead } from "@/types/api";
-import { PageShell, PageHeader, Section, KpiCard, Toolbar } from "@/components/erp";
+import {
+  PageShell,
+  PageHeader,
+  Section,
+  KpiCard,
+  Toolbar,
+  DataTable,
+} from "@/components/erp";
+import type { Column } from "@/components/erp";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { formatINRCompact } from "@/lib/utils";
+import { formatINR, formatINRCompact } from "@/lib/utils";
 import { useAuth } from "@/context/AuthContext";
-
-const AXIS = { fontSize: 12, fill: "#64748B" };
-const TOOLTIP = {
-  contentStyle: {
-    fontSize: 12,
-    borderRadius: 6,
-    border: "1px solid #E2E8F0",
-    boxShadow: "none",
-  },
-};
-const PIE_COLORS = ["#0F766E", "#14B8A6", "#16A34A", "#D97706", "#64748B", "#115E59"];
 
 const MONTH_LABELS = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
 
-/** "2025-06" -> "Jun 25". */
+/** "2025-06" -> "Jun 2025". */
 function monthLabel(period: string): string {
   const [year, month] = period.split("-");
-  return `${MONTH_LABELS[Number(month) - 1] ?? month} ${year.slice(2)}`;
+  return `${MONTH_LABELS[Number(month) - 1] ?? month} ${year}`;
 }
 
 /** Rows for the CSV export, mirroring the department table on screen. */
@@ -74,6 +67,28 @@ function startOfYear(): string {
 
 function today(): string {
   return new Date().toISOString().slice(0, 10);
+}
+
+interface DeptRow {
+  department: string;
+  headcount: number;
+  gross: number;
+  net: number;
+  deductions: number;
+  /** Share of total payroll cost, as a percentage. */
+  share: number;
+  /** Average gross per head - the figure that makes departments comparable. */
+  perHead: number;
+}
+
+interface TrendRow {
+  period: string;
+  gross: number;
+  net: number;
+  deductions: number;
+  /** Net movement against the previous month, in rupees. */
+  delta: number | null;
+  deltaPct: number | null;
 }
 
 export function ReportsView() {
@@ -112,31 +127,46 @@ export function ReportsView() {
     })();
   }, [load]);
 
-  const trend = useMemo(
-    () =>
-      (report?.trend ?? []).map((t) => ({
-        month: monthLabel(t.period),
-        Gross: Math.round(Number(t.gross) / 100000),
-        Net: Math.round(Number(t.net) / 100000),
-      })),
-    [report]
-  );
+  const totalGross = Number(report?.total_gross ?? 0);
+  const totalNet = Number(report?.total_net ?? 0);
+  const totalDeductions = totalGross - totalNet;
 
-  const byDept = useMemo(
-    () =>
-      (report?.by_department ?? [])
-        .filter((d) => d.headcount > 0)
-        .map((d) => ({ name: d.department, value: d.headcount })),
-    [report]
-  );
+  const departments: DeptRow[] = useMemo(() => {
+    const rows = report?.by_department ?? [];
+    return rows
+      .map((d) => {
+        const gross = Number(d.gross) || 0;
+        const net = Number(d.net) || 0;
+        return {
+          department: d.department,
+          headcount: d.headcount,
+          gross,
+          net,
+          deductions: gross - net,
+          share: totalGross > 0 ? (gross / totalGross) * 100 : 0,
+          perHead: d.headcount > 0 ? gross / d.headcount : 0,
+        };
+      })
+      // Biggest cost centre first: that is the row anyone looks at.
+      .sort((a, b) => b.gross - a.gross);
+  }, [report, totalGross]);
 
-  const costByDept = useMemo(
-    () =>
-      (report?.by_department ?? [])
-        .filter((d) => Number(d.gross) > 0)
-        .map((d) => ({ name: d.department, Cost: Math.round(Number(d.gross) / 100000) })),
-    [report]
-  );
+  const trend: TrendRow[] = useMemo(() => {
+    const rows = report?.trend ?? [];
+    return rows.map((t, i) => {
+      const net = Number(t.net) || 0;
+      const previous = i > 0 ? Number(rows[i - 1].net) || 0 : null;
+      return {
+        period: t.period,
+        gross: Number(t.gross) || 0,
+        net,
+        deductions: Number(t.deductions) || 0,
+        delta: previous === null ? null : net - previous,
+        deltaPct:
+          previous === null || previous === 0 ? null : ((net - previous) / previous) * 100,
+      };
+    });
+  }, [report]);
 
   const exportCsv = () => {
     if (!report) return;
@@ -150,17 +180,145 @@ export function ReportsView() {
     toast.success("Report exported.");
   };
 
-  const totalGross = Number(report?.total_gross ?? 0);
   const headcount = report?.headcount ?? 0;
+  const avgPerHead = headcount > 0 ? totalGross / headcount : 0;
+  const deductionRate = totalGross > 0 ? (totalDeductions / totalGross) * 100 : 0;
+
+  const deptColumns: Column<DeptRow>[] = [
+    {
+      key: "department",
+      header: "Department",
+      render: (d) => <span className="font-medium text-pp-text">{d.department}</span>,
+    },
+    {
+      key: "headcount",
+      header: "Headcount",
+      numeric: true,
+      width: "110px",
+      render: (d) => d.headcount,
+    },
+    {
+      key: "gross",
+      header: "Gross",
+      numeric: true,
+      render: (d) => formatINR(d.gross),
+    },
+    {
+      key: "deductions",
+      header: "Deductions",
+      numeric: true,
+      hideBelow: "md",
+      render: (d) => (
+        <span className="text-pp-text-secondary">{formatINR(d.deductions)}</span>
+      ),
+    },
+    {
+      key: "net",
+      header: "Net",
+      numeric: true,
+      render: (d) => <span className="font-medium">{formatINR(d.net)}</span>,
+    },
+    {
+      key: "perHead",
+      header: "Avg / head",
+      numeric: true,
+      hideBelow: "lg",
+      render: (d) => (
+        <span className="text-pp-text-secondary">{formatINR(Math.round(d.perHead))}</span>
+      ),
+    },
+    {
+      // A share column beats a pie chart: it is exact, sortable by eye, and
+      // reads correctly in a printed or exported report.
+      key: "share",
+      header: "% of cost",
+      numeric: true,
+      width: "150px",
+      render: (d) => (
+        <div className="flex items-center justify-end gap-2">
+          <span className="num text-pp-text-secondary">{d.share.toFixed(1)}%</span>
+          <span
+            className="h-1.5 w-16 overflow-hidden rounded-full bg-[#F1F5F9]"
+            aria-hidden
+          >
+            <span
+              className="block h-full rounded-full bg-pp-primary"
+              style={{ width: `${Math.min(d.share, 100)}%` }}
+            />
+          </span>
+        </div>
+      ),
+    },
+  ];
+
+  const trendColumns: Column<TrendRow>[] = [
+    {
+      key: "period",
+      header: "Period",
+      render: (t) => <span className="font-medium text-pp-text">{monthLabel(t.period)}</span>,
+    },
+    { key: "gross", header: "Gross", numeric: true, render: (t) => formatINR(t.gross) },
+    {
+      key: "deductions",
+      header: "Deductions",
+      numeric: true,
+      hideBelow: "md",
+      render: (t) => (
+        <span className="text-pp-text-secondary">{formatINR(t.deductions)}</span>
+      ),
+    },
+    {
+      key: "net",
+      header: "Net paid",
+      numeric: true,
+      render: (t) => <span className="font-medium">{formatINR(t.net)}</span>,
+    },
+    {
+      // The number a payroll manager is actually looking for: did this month
+      // move, by how much, and in which direction.
+      key: "delta",
+      header: "vs prev month",
+      numeric: true,
+      width: "170px",
+      render: (t) => {
+        if (t.delta === null) {
+          return <span className="t-meta text-pp-text-muted">—</span>;
+        }
+        const up = t.delta > 0;
+        const flat = Math.abs(t.delta) < 1;
+        const Icon = flat ? Minus : up ? TrendingUp : TrendingDown;
+        const tone = flat
+          ? "text-pp-text-muted"
+          : up
+            ? "text-pp-warning"
+            : "text-pp-success";
+        return (
+          <span className={`inline-flex items-center justify-end gap-1 ${tone}`}>
+            <Icon className="h-3.5 w-3.5" />
+            <span className="num">
+              {up ? "+" : ""}
+              {formatINRCompact(t.delta)}
+              {t.deltaPct !== null && (
+                <span className="ml-1 t-meta">
+                  ({up ? "+" : ""}
+                  {t.deltaPct.toFixed(1)}%)
+                </span>
+              )}
+            </span>
+          </span>
+        );
+      },
+    },
+  ];
 
   return (
     <PageShell>
       <PageHeader
         title="Reports"
-        description="Payroll cost analysis and workforce distribution."
+        description="Payroll cost by department and month, for reconciliation and export."
         actions={
           <Button variant="outline" onClick={exportCsv} disabled={!report || loading}>
-            <Download className="h-4 w-4" /> Export
+            <Download className="h-4 w-4" /> Export CSV
           </Button>
         }
       />
@@ -190,7 +348,7 @@ export function ReportsView() {
         </div>
         <span className="ml-auto t-meta text-pp-text-muted">
           {loading
-            ? "Loading..."
+            ? "Loading…"
             : `${report?.payslip_count ?? 0} payslip${
                 report?.payslip_count === 1 ? "" : "s"
               } counted`}
@@ -199,97 +357,75 @@ export function ReportsView() {
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <KpiCard
-          label="Payroll Cost"
-          value={loading ? "-" : formatINRCompact(totalGross)}
-          hint="Gross, for the selected period"
+          label="Gross Payroll Cost"
+          value={loading ? "—" : formatINRCompact(totalGross)}
+          hint="Total for the selected period"
         />
         <KpiCard
           label="Net Disbursed"
-          value={loading ? "-" : formatINRCompact(Number(report?.total_net ?? 0))}
+          value={loading ? "—" : formatINRCompact(totalNet)}
+          hint={
+            loading
+              ? undefined
+              : `${formatINRCompact(totalDeductions)} withheld (${deductionRate.toFixed(1)}%)`
+          }
         />
-        <KpiCard label="Headcount" value={loading ? "-" : headcount} hint="Active employees" />
-        <KpiCard label="Departments" value={loading ? "-" : byDept.length} />
+        <KpiCard
+          label="Headcount"
+          value={loading ? "—" : headcount}
+          hint="Employees paid in this period"
+        />
+        <KpiCard
+          label="Average Cost / Head"
+          value={loading ? "—" : formatINRCompact(Math.round(avgPerHead))}
+          hint="Gross ÷ headcount"
+        />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Section title="Payroll Trend (₹ Lakh)">
-          <div className="rounded-md border border-pp-border-light bg-card p-4">
-            {trend.length === 0 ? (
-              <EmptyChart loading={loading} />
-            ) : (
-              <ResponsiveContainer width="100%" height={240}>
-                <LineChart data={trend} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-                  <XAxis dataKey="month" tick={AXIS} axisLine={{ stroke: "#E2E8F0" }} tickLine={false} />
-                  <YAxis tick={AXIS} axisLine={false} tickLine={false} />
-                  <Tooltip {...TOOLTIP} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                  <Line type="monotone" dataKey="Gross" stroke="var(--chart-1)" strokeWidth={2} dot={false} />
-                  <Line type="monotone" dataKey="Net" stroke="var(--chart-2)" strokeWidth={2} dot={false} />
-                </LineChart>
-              </ResponsiveContainer>
-            )}
+      <Section
+        title="By department"
+        actions={
+          <span className="t-meta text-pp-text-muted">
+            Sorted by cost · same rows as the CSV export
+          </span>
+        }
+      >
+        <DataTable
+          columns={deptColumns}
+          rows={departments}
+          getRowId={(d) => d.department}
+          emptyMessage={
+            loading ? "Loading…" : "No payroll recorded for the selected period"
+          }
+        />
+        {departments.length > 0 && (
+          <div className="mt-2 flex justify-between rounded-md border border-pp-border-light bg-[#F8FAFC] px-3 py-2">
+            <span className="t-label text-pp-text">
+              Total · {departments.length} department
+              {departments.length === 1 ? "" : "s"}
+            </span>
+            <span className="num t-label text-pp-text">
+              {formatINR(totalGross)} gross · {formatINR(totalNet)} net
+            </span>
           </div>
-        </Section>
+        )}
+      </Section>
 
-        <Section title="Headcount by Department">
-          <div className="rounded-md border border-pp-border-light bg-card p-4">
-            {byDept.length === 0 ? (
-              <EmptyChart loading={loading} />
-            ) : (
-              <ResponsiveContainer width="100%" height={240}>
-                <PieChart>
-                  <Pie
-                    data={byDept}
-                    dataKey="value"
-                    nameKey="name"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={50}
-                    outerRadius={85}
-                    paddingAngle={2}
-                  >
-                    {byDept.map((_, i) => (
-                      <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip {...TOOLTIP} />
-                  <Legend wrapperStyle={{ fontSize: 12 }} />
-                </PieChart>
-              </ResponsiveContainer>
-            )}
-          </div>
-        </Section>
-      </div>
-
-      <Section title="Payroll Cost by Department (₹ Lakh)">
-        <div className="rounded-md border border-pp-border-light bg-card p-4">
-          {costByDept.length === 0 ? (
-            <EmptyChart loading={loading} height={260} />
-          ) : (
-            <ResponsiveContainer width="100%" height={260}>
-              <BarChart data={costByDept} margin={{ top: 4, right: 8, left: -12, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
-                <XAxis dataKey="name" tick={AXIS} axisLine={{ stroke: "#E2E8F0" }} tickLine={false} />
-                <YAxis tick={AXIS} axisLine={false} tickLine={false} />
-                <Tooltip {...TOOLTIP} />
-                <Bar dataKey="Cost" fill="var(--chart-1)" radius={[3, 3, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          )}
-        </div>
+      <Section
+        title="Month by month"
+        actions={
+          <span className="t-meta text-pp-text-muted">
+            Movement measured on net paid
+          </span>
+        }
+      >
+        <DataTable
+          columns={trendColumns}
+          rows={trend}
+          getRowId={(t) => t.period}
+          emptyMessage={loading ? "Loading…" : "No processed payroll in this range"}
+        />
       </Section>
     </PageShell>
-  );
-}
-
-function EmptyChart({ loading, height = 240 }: { loading: boolean; height?: number }) {
-  return (
-    <div
-      className="flex items-center justify-center t-secondary text-pp-text-muted"
-      style={{ height }}
-    >
-      {loading ? "Loading..." : "No data for the selected period"}
-    </div>
   );
 }

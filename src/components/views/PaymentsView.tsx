@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Search, Banknote } from "lucide-react";
+import { Search, Banknote, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import type { EmployeeRead, Page, PaymentRead } from "@/types/api";
@@ -9,6 +9,7 @@ import { PageShell, PageHeader, Toolbar, DataTable, StatusBadge, KpiCard } from 
 import type { Column } from "@/components/erp";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ImportPaymentsModal } from "./ImportPaymentsModal";
 import {
   Select,
   SelectContent,
@@ -44,6 +45,7 @@ export function PaymentsView() {
   const [loading, setLoading] = useState(true);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const [importModalOpen, setImportModalOpen] = useState(false);
 
   // Guarded on employee:view: this screen is reachable with payment:view
   // alone, and requesting the directory without it would 403 the page.
@@ -199,6 +201,18 @@ export function PaymentsView() {
       <PageHeader
         title="Payments"
         description="Disbursement records generated when a payrun is marked paid."
+        actions={
+          canDisburse ? (
+            <Button
+              size="sm"
+              onClick={() => setImportModalOpen(true)}
+              className="gap-1.5"
+            >
+              <Upload className="h-4 w-4" />
+              Import CSV
+            </Button>
+          ) : null
+        }
       />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -279,6 +293,12 @@ export function PaymentsView() {
           </div>
         </div>
       )}
+
+      <ImportPaymentsModal
+        open={importModalOpen}
+        onOpenChange={setImportModalOpen}
+        onSuccess={() => void loadPayments()}
+      />
     </PageShell>
   );
 }

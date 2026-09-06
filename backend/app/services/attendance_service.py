@@ -29,8 +29,10 @@ from app.core.exceptions import (
     ValidationError,
 )
 from app.core.tenancy import scoped
+from app.models.auth import User
 from app.models.enums import AttendanceStatus
 from app.models.hr import Attendance, Employee
+from app.services.archive_service import ArchiveService
 from app.services.schedule_service import WorkingScheduleService
 
 ZERO = Decimal("0")
@@ -63,8 +65,10 @@ class AttendanceService:
         date_from: date | None = None,
         date_to: date | None = None,
         status: str | None = None,
+        archived: bool = False,
     ) -> tuple[list[Attendance], int]:
         stmt = scoped(select(Attendance), Attendance, self.organization_id)
+        stmt = stmt.where(Attendance.is_archived.is_(archived))
         if employee_id:
             stmt = stmt.where(Attendance.employee_id == employee_id)
         if date_from:
@@ -134,6 +138,7 @@ class AttendanceService:
             select(Attendance)
             .where(Attendance.employee_id == employee.id)
             .where(Attendance.date == today)
+            .where(Attendance.is_archived.is_(False))
         ).scalars().first()
 
         if record is None:
@@ -181,9 +186,27 @@ class AttendanceService:
         self.db.flush()
         return record
 
-    def delete(self, record: Attendance) -> None:
-        self.db.delete(record)
-        self.db.flush()
+    def archive(
+        self, record: Attendance, *, actor: User | None = None, reason: str | None = None
+    ) -> Attendance:
+        """Removes an attendance record from the register, reversibly.
+
+        Attendance drives worked-days and therefore pay, so a record is never
+        destroyed: if it was entered in error, archiving takes it out of the
+        totals while leaving evidence that it existed and who removed it.
+        Correcting the record (see correct()) is usually the better answer.
+        """
+        return ArchiveService(self.db).archive(record, actor=actor, reason=reason)
+
+    def restore(self, record: Attendance, *, actor: User | None = None) -> Attendance:
+        """Returns an archived record to the register.
+
+        Refused when another live record now covers that employee's day -
+        archiving frees the day, so a replacement may already exist, and two
+        records for one day would double-count worked hours in payroll.
+        """
+        self._assert_no_duplicate(record.employee_id, record.date)
+        return ArchiveService(self.db).restore(record, actor=actor)
 
     # -- internals -----------------------------------------------------------
 
@@ -198,6 +221,9 @@ class AttendanceService:
             select(Attendance)
             .where(Attendance.employee_id == employee_id)
             .where(Attendance.date == day)
+            # An archived record does not block re-entering the day: that is
+            # precisely how a mistaken entry is corrected.
+            .where(Attendance.is_archived.is_(False))
         ).scalars().first()
         if existing is not None:
             raise DuplicateAttendanceError(

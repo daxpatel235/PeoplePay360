@@ -3,13 +3,13 @@ own time off, own inbox. Everything here is scoped to the caller's own
 User/Employee record - none of these endpoints accept an id for whose data
 to act on, so there is no path for one user to reach another's.
 
-Built for the HR Payroll User role, which otherwise has no directory access
-of its own (see UserManagementService/EmployeesView) - but works for any
-authenticated user linked to an employee record.
+Built for the self-service tier, which has no org-wide directory access of
+its own - but works for any authenticated user linked to an employee record.
 """
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import date
 from typing import Annotated, Any
@@ -31,11 +31,14 @@ from app.schemas.hr import (
 )
 from app.schemas.me import MailRead, ManagerInfo, MyTimeOffRequestCreate
 from app.services.attendance_service import AttendanceService
+from app.services.audit_service import AuditService
 from app.services.employee_service import EmployeeService
-from app.services.mail_service import MailService
+from app.services.mail_service import MailService, time_off_request_submitted_mail
 from app.services.timeoff_service import TimeOffService
 
 router = APIRouter(prefix="/me", tags=["My Workspace"])
+
+logger = logging.getLogger("peoplepay360")
 
 
 def _own_employee(user: User) -> Any:
@@ -219,13 +222,63 @@ def create_my_time_off(
     user: Annotated[User, Depends(require_permission(P.OWN_TIMEOFF_CREATE))],
 ):
     employee = _own_employee(user)
-    request = TimeOffService(db, org_id).create_request(
+    service = TimeOffService(db, org_id)
+    request = service.create_request(
         employee,
         payload.time_off_type_id,
         payload.start_date,
         payload.end_date,
         payload.reason,
     )
+
+    # Tell whoever can act on this that it is waiting. The decision direction
+    # already mails the employee back (see routers/timeoff._decide); without
+    # this the submission direction was silent, so a request landed in the
+    # approval queue with nothing prompting anyone to open it.
+    approvers = service.approvers_for(request)
+    if approvers:
+        subject, body = time_off_request_submitted_mail(
+            employee_full_name=employee.full_name,
+            time_off_type_name=request.time_off_type.name,
+            start_date=request.start_date.isoformat(),
+            end_date=request.end_date.isoformat(),
+            duration=str(request.duration),
+            reason=payload.reason,
+        )
+        mail_service = MailService(db, org_id)
+        for approver in approvers:
+            mail_service.send(
+                recipient_user_id=approver.id,
+                sender_name=employee.full_name,
+                category="TIME_OFF_REQUEST",
+                subject=subject,
+                body=body,
+                related_entity_type="TimeOffRequest",
+                related_entity_id=str(request.id),
+            )
+    else:
+        # Not an error - an org may simply have nobody able to approve yet -
+        # but it means the request will sit unseen, so it is worth a log line.
+        logger.warning(
+            "Time off request %s has no eligible approver to notify.", request.id
+        )
+
+    # A leave request consumes an allocation balance once approved, so its
+    # creation belongs in the audit trail alongside the decision.
+    AuditService(db).log(
+        action="timeoff.request",
+        user=user,
+        entity_type="TimeOffRequest",
+        entity_id=str(request.id),
+        new_values={
+            "employee_id": str(request.employee_id),
+            "time_off_type": request.time_off_type.name,
+            "start_date": request.start_date.isoformat(),
+            "end_date": request.end_date.isoformat(),
+            "duration": str(request.duration),
+        },
+    )
+
     db.commit()
     return Envelope(
         data=TimeOffRequestRead.model_validate(request), message="Time off request submitted."

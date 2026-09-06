@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import ForeignKey
+from sqlalchemy import Boolean, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import GUID, TZDateTime, new_uuid, utcnow
@@ -45,3 +45,34 @@ class OrgScopedMixin:
         GUID(), ForeignKey("organizations.id", ondelete="CASCADE"),
         nullable=False, index=True,
     )
+
+
+class ArchivableMixin:
+    """Reversible removal, in place of destructive delete.
+
+    This product does not hard-delete operational records. Payroll,
+    contracts and attendance are financial and legal history: a row that
+    vanishes takes its audit trail and every report that referenced it with
+    it, and a mis-click becomes unrecoverable. So the destructive-looking
+    action in the UI archives instead - the record leaves the default list,
+    stops being selectable for new work, and can be restored unchanged.
+
+    Services filter archived rows out of list endpoints by default and
+    accept an explicit `include_archived` flag for the "Archived" tab; the
+    record is always still reachable by id, so historical references never
+    break.
+
+    Note this is distinct from a domain status like ContractStatus.EXPIRED
+    or PayrunStatus.CANCELLED, which describe where something is in its
+    business lifecycle. Archiving is about visibility in the workspace, and
+    the two compose: an EXPIRED contract may be archived or not.
+    """
+
+    is_archived: Mapped[bool] = mapped_column(
+        Boolean, default=False, nullable=False, index=True
+    )
+    archived_at: Mapped[datetime | None] = mapped_column(TZDateTime())
+    archived_by: Mapped[uuid.UUID | None] = mapped_column(
+        GUID(), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    archive_reason: Mapped[str | None] = mapped_column(String(255))

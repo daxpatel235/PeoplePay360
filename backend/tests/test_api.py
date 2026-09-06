@@ -146,15 +146,33 @@ def test_health(client):
 
 
 def test_login_success_returns_token_and_permissions(client):
+    """Admin is the unlimited role, so its token carries every permission."""
+    resp = client.post(
+        "/api/v1/auth/login",
+        json={"email": "admin@test.com", "password": PASSWORD},
+    )
+    assert resp.status_code == 200
+    data = resp.json()["data"]
+    assert data["token"]["access_token"]
+    assert data["user"]["roles"][0]["name"] == "ADMIN"
+    assert len(data["user"]["permissions"]) == len(ALL_PERMISSIONS)
+
+
+def test_login_as_hr_manager_returns_the_people_permission_set(client):
+    """The peers are scoped, not unlimited: an HR Manager gets leave
+    approval but not payroll execution."""
     resp = client.post(
         "/api/v1/auth/login",
         json={"email": "hr_manager@test.com", "password": PASSWORD},
     )
     assert resp.status_code == 200
     data = resp.json()["data"]
-    assert data["token"]["access_token"]
+    permissions = set(data["user"]["permissions"])
+
     assert data["user"]["roles"][0]["name"] == "HR_MANAGER"
-    assert len(data["user"]["permissions"]) == len(ALL_PERMISSIONS)
+    assert "timeoff:approve" in permissions
+    assert "payrun:compute" not in permissions
+    assert "role:manage" not in permissions
 
 
 def test_login_wrong_password_is_401(client):
@@ -190,9 +208,12 @@ def test_invalid_token_rejected(client):
 @pytest.mark.parametrize(
     "role,expected",
     [
+        (RoleName.ADMIN, 200),
         (RoleName.HR_MANAGER, 200),
-        (RoleName.HR_PAYROLL_USER, 403),  # purely self-service now, no org-wide read
+        # Reads the directory because payroll is computed from it, even
+        # though it cannot change a single employee record.
         (RoleName.HR_PAYROLL_MANAGER, 200),
+        (RoleName.HR_PAYROLL_USER, 403),  # purely self-service, no org-wide read
         (BASELINE_USER, 403),  # self-service cannot list the directory
     ],
 )
@@ -204,8 +225,11 @@ def test_employee_list_rbac(client, role, expected):
 @pytest.mark.parametrize(
     "role,expected",
     [
+        (RoleName.ADMIN, 201),
         (RoleName.HR_MANAGER, 201),
-        (RoleName.HR_PAYROLL_MANAGER, 201),
+        # Employees are people, so hiring is HR's call - not payroll's.
+        (RoleName.HR_PAYROLL_MANAGER, 403),
+        (RoleName.HR_PAYROLL_USER, 403),
         (BASELINE_USER, 403),
     ],
 )
@@ -225,18 +249,50 @@ def test_employee_create_rbac(client, role, expected):
     assert resp.status_code == expected
 
 
-def test_employee_delete_requires_permission(client):
+def test_employee_archive_requires_permission_and_is_reversible(client):
+    """There is no employee DELETE - archiving replaces it, and restores."""
     headers = auth_headers(client, RoleName.HR_MANAGER)
     listing = client.get("/api/v1/employees", headers=headers).json()["data"]
     target = listing["items"][0]["id"]
 
-    denied = client.delete(
-        f"/api/v1/employees/{target}", headers=auth_headers(client, BASELINE_USER)
+    denied = client.post(
+        f"/api/v1/employees/{target}/archive",
+        headers=auth_headers(client, BASELINE_USER),
+        json={},
     )
     assert denied.status_code == 403
 
-    allowed = client.delete(f"/api/v1/employees/{target}", headers=headers)
-    assert allowed.status_code == 200
+    archived = client.post(
+        f"/api/v1/employees/{target}/archive", headers=headers, json={"reason": "Left"}
+    )
+    assert archived.status_code == 200, archived.text
+    assert archived.json()["data"]["is_archived"] is True
+
+    # Out of the default directory, still on the Archived tab, still restorable.
+    active_ids = {
+        e["id"] for e in client.get("/api/v1/employees", headers=headers).json()["data"]["items"]
+    }
+    assert target not in active_ids
+    archived_ids = {
+        e["id"]
+        for e in client.get("/api/v1/employees?archived=true", headers=headers)
+        .json()["data"]["items"]
+    }
+    assert target in archived_ids
+
+    restored = client.post(f"/api/v1/employees/{target}/restore", headers=headers)
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["data"]["is_archived"] is False
+
+
+def test_employee_api_has_no_delete_endpoint(client):
+    """The policy, asserted: nothing operational is destroyed by this API."""
+    headers = auth_headers(client, RoleName.ADMIN)
+    listing = client.get("/api/v1/employees", headers=headers).json()["data"]
+    target = listing["items"][0]["id"]
+
+    resp = client.delete(f"/api/v1/employees/{target}", headers=headers)
+    assert resp.status_code == 405
 
 
 def test_permission_denied_reports_missing_codes(client):
@@ -348,3 +404,74 @@ def test_list_working_schedules_requires_permission(client):
         "/api/v1/working-schedules", headers=auth_headers(client, BASELINE_USER)
     )
     assert resp.status_code == 403
+
+
+# --------------------------------------------------------------------------
+# Product-wide policy guards
+# --------------------------------------------------------------------------
+
+
+def test_api_exposes_no_destructive_delete_endpoints():
+    """The no-delete policy, asserted against the live route table.
+
+    This product never destroys operational records: employees, contracts,
+    schedules, attendance, leave types, allocations, salary structures and
+    rules are archived, cancelled, terminated or deactivated instead - all
+    reversible and audited (see app.services.archive_service).
+
+    There are no DELETE endpoints at all. If a new one appears here, it
+    needs an archive/cancel/deactivate action instead.
+    """
+    from app.main import app
+
+    deletes = {
+        route.path
+        for route in app.routes
+        if getattr(route, "methods", None) and "DELETE" in route.methods
+    }
+    assert deletes == set(), (
+        f"Unexpected DELETE endpoint(s): {sorted(deletes)}. Operational records "
+        f"must be archived, not deleted."
+    )
+
+
+def test_every_role_has_a_coherent_permission_set():
+    """Guards the role model itself: the two peers must stay disjoint on
+    write authority, and only Admin may hold administration codes."""
+    from app.core.permissions import (
+        ADMIN_PERMS,
+        ALL_PERMISSIONS,
+        HR_MANAGER_PERMS,
+        HR_PAYROLL_MANAGER_PERMS,
+        HR_PAYROLL_USER_PERMS,
+        P,
+    )
+
+    # Admin is unlimited.
+    assert ADMIN_PERMS == ALL_PERMISSIONS
+
+    # HR runs people; payroll runs money. Neither does the other's job.
+    assert P.TIMEOFF_APPROVE in HR_MANAGER_PERMS
+    assert P.TIMEOFF_APPROVE not in HR_PAYROLL_MANAGER_PERMS
+    assert P.CONTRACT_UPDATE in HR_MANAGER_PERMS
+    assert P.CONTRACT_UPDATE not in HR_PAYROLL_MANAGER_PERMS
+    assert P.PAYRUN_PAY in HR_PAYROLL_MANAGER_PERMS
+    assert P.PAYRUN_PAY not in HR_MANAGER_PERMS
+    assert P.SALARY_RULE_UPDATE in HR_PAYROLL_MANAGER_PERMS
+    assert P.SALARY_RULE_UPDATE not in HR_MANAGER_PERMS
+
+    # Each peer can still read across the line, so no screen 403s on load.
+    for peer in (HR_MANAGER_PERMS, HR_PAYROLL_MANAGER_PERMS):
+        assert P.EMPLOYEE_READ in peer
+        assert P.PAYRUN_READ in peer
+
+    # Administration belongs to Admin alone.
+    for code in (P.USER_MANAGE, P.ROLE_MANAGE, P.SYSTEM_ADMIN, P.AUDIT_READ):
+        assert code not in HR_MANAGER_PERMS
+        assert code not in HR_PAYROLL_MANAGER_PERMS
+
+    # The self-service tier sees only its own data: every code it holds is
+    # scoped to the acting user (own:* or the granular *.self form).
+    assert all(
+        c.startswith("own:") or c.endswith(".self") for c in HR_PAYROLL_USER_PERMS
+    )

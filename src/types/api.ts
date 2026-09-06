@@ -46,6 +46,9 @@ export interface EmployeeRead {
   working_schedule_id: string | null;
   user_id: string | null;
   has_bank_details: boolean;
+  is_archived: boolean;
+  archived_at: string | null;
+  archive_reason: string | null;
 }
 
 // -- Working schedules -----------------------------------------------------
@@ -88,6 +91,9 @@ export interface ContractRead {
   working_schedule_id: string | null;
   status: string;
   terms: string | null;
+  is_archived: boolean;
+  archived_at: string | null;
+  archive_reason: string | null;
 }
 
 // -- Attendance ------------------------------------------------------------
@@ -249,6 +255,23 @@ export interface PaymentRead {
   status: string;
   notes: string | null;
 }
+
+export interface PaymentImportRowError {
+  row: number;
+  message: string;
+  data?: Record<string, string> | null;
+}
+
+export interface PaymentImportResult {
+  total_rows: number;
+  successful_count: number;
+  failed_count: number;
+  created_count: number;
+  updated_count: number;
+  errors: PaymentImportRowError[];
+  payments: PaymentRead[];
+}
+
 
 // -- Analytics -------------------------------------------------------------
 

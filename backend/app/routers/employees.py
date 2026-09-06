@@ -18,8 +18,11 @@ from app.core.permissions import P
 from app.schemas.common import Envelope, Page
 from app.schemas.hr import (
     ContractRead,
+    EmployeeArchiveRequest,
     EmployeeCreate,
     EmployeeRead,
+    EmployeeStatusRequest,
+    EmployeeTerminateRequest,
     EmployeeUpdate,
 )
 from app.services.audit_service import AuditService
@@ -35,7 +38,9 @@ router = APIRouter(prefix="/employees", tags=["Employees"])
     description=(
         "Paginated employee directory with search, filtering and sorting. "
         "Supports `search`, `department`, `status`, `employee_type`, `sort_by` "
-        "and `sort_order`."
+        "and `sort_order`. Pass `archived=true` for the Archived tab - "
+        "archived employees are excluded from this listing by default but "
+        "are never deleted."
     ),
 )
 def list_employees(
@@ -50,6 +55,7 @@ def list_employees(
     employee_type: str | None = None,
     sort_by: str | None = None,
     sort_order: str = Query("asc", pattern="^(asc|desc)$"),
+    archived: bool = Query(False, description="Show archived employees instead."),
 ):
     items, total = EmployeeService(db, org_id).list(
         page=page,
@@ -60,6 +66,7 @@ def list_employees(
         employee_type=employee_type,
         sort_by=sort_by,
         sort_order=sort_order,
+        archived=archived,
     )
     return Envelope(
         data=Page.build(
@@ -148,16 +155,31 @@ def update_employee(
     )
 
 
-@router.delete(
-    "/{employee_id}",
-    summary="Delete an employee",
+# ---------------------------------------------------------------------------
+# Lifecycle actions - this API has no employee DELETE.
+#
+# An employee is the root of payslips, contracts, attendance and leave
+# history, so destroying one would destroy financial records. Everything
+# someone would previously have reached for "delete" for is covered by these
+# reversible transitions instead, each audited.
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/{employee_id}/archive",
+    response_model=Envelope[EmployeeRead],
+    summary="Archive an employee (reversible)",
     description=(
-        "Refuses deletion when payroll history exists; terminate the employee instead."
+        "Removes an employee from the active directory without destroying "
+        "anything. Their payslips, contracts and attendance stay intact and "
+        "every historical reference keeps resolving. Refused while an active "
+        "contract exists - terminate that first. Reverse with /restore."
     ),
-    responses={409: {"description": "Employee has payroll history"}},
+    responses={409: {"description": "Employee still has an active contract"}},
 )
-def delete_employee(
+def archive_employee(
     employee_id: uuid.UUID,
+    payload: EmployeeArchiveRequest,
     request: Request,
     db: DbSession,
     org_id: CurrentOrgId,
@@ -165,18 +187,169 @@ def delete_employee(
 ):
     service = EmployeeService(db, org_id)
     employee = service.get(employee_id)
-    code = employee.employee_code
-    service.delete(employee)
+    employee = service.archive(employee, actor=user, reason=payload.reason)
     AuditService(db).log(
-        action="employee.delete",
+        action="employee.archive",
         user=user,
         entity_type="Employee",
         entity_id=str(employee_id),
-        old_values={"employee_code": code},
+        new_values={"employee_code": employee.employee_code, "reason": payload.reason},
         ip_address=request.client.host if request.client else None,
     )
     db.commit()
-    return {"message": f"Employee {code} deleted."}
+    return Envelope(
+        data=EmployeeRead.model_validate(employee),
+        message=f"Employee {employee.employee_code} archived. Restore at any time.",
+    )
+
+
+@router.post(
+    "/{employee_id}/restore",
+    response_model=Envelope[EmployeeRead],
+    summary="Restore an archived employee",
+)
+def restore_employee(
+    employee_id: uuid.UUID,
+    request: Request,
+    db: DbSession,
+    org_id: CurrentOrgId,
+    user: Annotated[Any, Depends(require_permission(P.EMPLOYEE_UPDATE))],
+):
+    service = EmployeeService(db, org_id)
+    employee = service.get(employee_id)
+    employee = service.restore(employee, actor=user)
+    AuditService(db).log(
+        action="employee.restore",
+        user=user,
+        entity_type="Employee",
+        entity_id=str(employee_id),
+        new_values={"employee_code": employee.employee_code},
+        ip_address=request.client.host if request.client else None,
+    )
+    db.commit()
+    return Envelope(
+        data=EmployeeRead.model_validate(employee),
+        message=f"Employee {employee.employee_code} restored.",
+    )
+
+
+@router.post(
+    "/{employee_id}/terminate",
+    response_model=Envelope[EmployeeRead],
+    summary="Terminate employment",
+    description=(
+        "Ends the employment relationship: sets the employee to TERMINATED "
+        "and closes any active contract on the effective date. All payroll "
+        "history is retained."
+    ),
+    responses={409: {"description": "Employee is already terminated"}},
+)
+def terminate_employee(
+    employee_id: uuid.UUID,
+    payload: EmployeeTerminateRequest,
+    request: Request,
+    db: DbSession,
+    org_id: CurrentOrgId,
+    user: Annotated[Any, Depends(require_permission(P.EMPLOYEE_UPDATE))],
+):
+    service = EmployeeService(db, org_id)
+    employee = service.get(employee_id)
+    employee = service.terminate(
+        employee,
+        termination_date=payload.termination_date,
+        reason=payload.reason,
+    )
+    AuditService(db).log(
+        action="employee.terminate",
+        user=user,
+        entity_type="Employee",
+        entity_id=str(employee_id),
+        new_values={
+            "termination_date": str(employee.termination_date),
+            "reason": payload.reason,
+        },
+        ip_address=request.client.host if request.client else None,
+    )
+    db.commit()
+    return Envelope(
+        data=EmployeeRead.model_validate(employee),
+        message=f"{employee.full_name} terminated.",
+    )
+
+
+@router.post(
+    "/{employee_id}/reactivate",
+    response_model=Envelope[EmployeeRead],
+    summary="Reactivate a terminated or inactive employee",
+    description=(
+        "Returns the employee to ACTIVE and clears their termination date. "
+        "Previous contracts stay closed - issue a new contract for the new "
+        "engagement so each period's payroll history stays separate."
+    ),
+    responses={409: {"description": "Employee is already active"}},
+)
+def reactivate_employee(
+    employee_id: uuid.UUID,
+    request: Request,
+    db: DbSession,
+    org_id: CurrentOrgId,
+    user: Annotated[Any, Depends(require_permission(P.EMPLOYEE_UPDATE))],
+):
+    service = EmployeeService(db, org_id)
+    employee = service.get(employee_id)
+    employee = service.reactivate(employee)
+    AuditService(db).log(
+        action="employee.reactivate",
+        user=user,
+        entity_type="Employee",
+        entity_id=str(employee_id),
+        new_values={"status": employee.status},
+        ip_address=request.client.host if request.client else None,
+    )
+    db.commit()
+    return Envelope(
+        data=EmployeeRead.model_validate(employee),
+        message=f"{employee.full_name} reactivated.",
+    )
+
+
+@router.post(
+    "/{employee_id}/status",
+    response_model=Envelope[EmployeeRead],
+    summary="Set employee status (Active / On Leave / Inactive)",
+    description=(
+        "Day-to-day status moves that carry no side effects. Terminating is "
+        "deliberately not available here - it closes contracts, so it goes "
+        "through /terminate where that cannot be skipped."
+    ),
+    responses={409: {"description": "Status cannot be set through this endpoint"}},
+)
+def set_employee_status(
+    employee_id: uuid.UUID,
+    payload: EmployeeStatusRequest,
+    request: Request,
+    db: DbSession,
+    org_id: CurrentOrgId,
+    user: Annotated[Any, Depends(require_permission(P.EMPLOYEE_UPDATE))],
+):
+    service = EmployeeService(db, org_id)
+    employee = service.get(employee_id)
+    before = employee.status
+    employee = service.set_status(employee, payload.status)
+    AuditService(db).log(
+        action="employee.status_changed",
+        user=user,
+        entity_type="Employee",
+        entity_id=str(employee_id),
+        old_values={"status": before},
+        new_values={"status": employee.status},
+        ip_address=request.client.host if request.client else None,
+    )
+    db.commit()
+    return Envelope(
+        data=EmployeeRead.model_validate(employee),
+        message=f"Status set to {employee.status}.",
+    )
 
 
 @router.get(

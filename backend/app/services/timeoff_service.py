@@ -1,11 +1,11 @@
 """Time off: an employee's own requests (create/list), and their manager's
 approval queue (list pending/decide).
 
-Approval routing follows the same hierarchy as Roles & Access: a request
-from an HR Payroll User's linked employee record is decided by that user's
-assigned HR Payroll Manager (User.managed_by_id) - never a different
-manager, and never the HR Manager directly (mirrors
-UserManagementService's strict, non-overlapping split).
+Approval routing follows the fixed role hierarchy: a request from an HR
+Payroll User's linked employee record is decided by that user's assigned
+manager (User.managed_by_id, set when the account is created) - never a
+different manager. An org-wide approver (Admin, or an HR Manager via
+LEAVE_MANAGE) can decide any request.
 """
 
 from __future__ import annotations
@@ -36,13 +36,9 @@ from app.services.schedule_service import WorkingScheduleService
 
 
 def is_org_wide_approver(user: User) -> bool:
-    """True for a top-authority approver whose reach is the whole org.
-
-    Keyed off USER_MANAGE rather than a role name: that permission is held
-    only by HR Manager in the role matrix, and keying off the capability
-    keeps this correct if the role set is ever reshaped.
-    """
-    return P.USER_MANAGE in user.permission_codes
+    """True for a top-authority approver whose reach is the whole org:
+    Admin (ADMIN_MANAGE) or an HR Manager (LEAVE_MANAGE)."""
+    return bool({P.ADMIN_MANAGE, P.LEAVE_MANAGE} & user.permission_codes)
 
 
 class TimeOffService:
@@ -120,6 +116,32 @@ class TimeOffService:
 
         owner = self.db.get(User, owner_user_id) if owner_user_id else None
         return owner is not None and owner.managed_by_id == acting_user.id
+
+    def approvers_for(self, request: TimeOffRequest) -> list[User]:
+        """Everyone who may decide `request` - the recipients of its alert.
+
+        Deliberately derived from `can_decide` rather than duplicating its
+        rules: if the two ever disagree, someone is either notified about a
+        request they cannot action, or can action one they were never told
+        about. Notifying by permission alone would be wrong here, because a
+        delegated Payroll Manager holds TIMEOFF_APPROVE but only over their
+        own team.
+        """
+        candidates = (
+            self.db.execute(
+                select(User).where(
+                    User.organization_id == self.organization_id,
+                    User.is_active.is_(True),
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [
+            u
+            for u in candidates
+            if P.TIMEOFF_APPROVE in u.permission_codes and self.can_decide(request, u)
+        ]
 
     # -- create ----------------------------------------------------------------
 

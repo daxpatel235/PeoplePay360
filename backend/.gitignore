@@ -15,3 +15,6 @@ peoplepay360.db
 .pytest_cache/
 .coverage
 htmlcov/
+
+# Uploaded employee documents - real user files, never committed
+uploads/

@@ -206,7 +206,7 @@ export function MyTimeOffView() {
             <div className="space-y-1.5">
               <Label className="t-label text-pp-text">Leave Type</Label>
               <Select
-                value={form.time_off_type_id || undefined}
+                value={form.time_off_type_id || null}
                 onValueChange={(v) => v && setForm((f) => ({ ...f, time_off_type_id: v }))}
               >
                 <SelectTrigger>

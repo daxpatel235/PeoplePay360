@@ -605,13 +605,15 @@ export const INITIAL_WORKING_SCHEDULES: WorkingSchedule[] = [
  * Reference only - these mirror backend/app/seed/__main__.py's DEMO_USERS,
  * but real authentication now goes through POST /auth/login (see
  * AuthContext.tsx). Not used by the app; kept as a quick reminder of the
- * seeded demo credentials (password "Password123!" for all three). There is
- * no "Admin" account - HR Manager is the sole top authority - and no plain
- * "Employee" account, since self-service is a baseline every login gets,
- * not a role of its own.
+ * seeded demo credentials (password "Password123!" for all four).
+ *
+ * One login per role, so the whole access model can be demonstrated by
+ * signing in as each in turn. There is no plain "Employee" account, since
+ * self-service is a baseline every login gets, not a role of its own.
  */
 export const DEMO_ACCOUNTS: { email: string; name: string; role: Role }[] = [
-  { email: "hr.manager@peoplepay360.com", name: "Aarav Kapoor", role: "HR Manager" },
+  { email: "admin@peoplepay360.com", name: "Aarav Kapoor", role: "Admin" },
   { email: "payroll.manager@peoplepay360.com", name: "Divya Nair", role: "HR Payroll Manager" },
+  { email: "hr.manager@peoplepay360.com", name: "Meera Raghavan", role: "HR Manager" },
   { email: "payroll.user@peoplepay360.com", name: "Rahul Patel", role: "HR Payroll User" },
 ];

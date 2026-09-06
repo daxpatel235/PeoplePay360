@@ -2,9 +2,13 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Search, Eye } from "lucide-react";
+import { Search, Eye, FileSpreadsheet, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
+import {
+  PayslipDownloadButton,
+  PayslipPrintButton,
+} from "@/components/payroll/PayslipDownloadButton";
 import { useAuth } from "@/context/AuthContext";
 import type { EmployeeRead, Page, PayslipRead } from "@/types/api";
 import { PageShell, PageHeader, Toolbar, DataTable, StatusBadge } from "@/components/erp";
@@ -55,6 +59,7 @@ export function PayslipsView() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState<PayslipRead | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   // The payrun filter comes from the URL and can change under us (arriving
   // from a Payrun's "View payslips"). Pairing the page with the filter it
@@ -105,6 +110,28 @@ export function PayslipsView() {
       await loadPayslips();
     })();
   }, [loadPayslips]);
+
+  /**
+   * Exports every payslip matching the current status/payrun filters - not
+   * just the page on screen. The free-text `query` box is deliberately not
+   * sent: it filters the loaded page client-side and has no server-side
+   * equivalent on this endpoint, so including it would silently export a
+   * different set than the button implies.
+   */
+  const handleExportCsv = async () => {
+    setExporting(true);
+    try {
+      await api.download("/payslips/export.csv", "payslips.csv", {
+        status: statusFilter === "all" ? undefined : statusFilter,
+        payrun_id: payrunFilter ?? undefined,
+      });
+      toast.success("Payslip CSV downloaded.");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not export payslips.");
+    } finally {
+      setExporting(false);
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -182,17 +209,28 @@ export function PayslipsView() {
     {
       key: "actions",
       header: "",
-      width: "60px",
+      width: "190px",
       render: (s) => (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="h-7"
-          onClick={() => setActive(s)}
-          aria-label="View payslip"
-        >
-          <Eye className="h-3.5 w-3.5" />
-        </Button>
+        <div className="flex items-center justify-end gap-1">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="h-7"
+            onClick={() => setActive(s)}
+            aria-label="View payslip"
+            title="View the rule-by-rule breakdown"
+          >
+            <Eye className="h-3.5 w-3.5" />
+          </Button>
+          <PayslipPrintButton payslipId={s.id} iconOnly className="h-7" />
+          <PayslipDownloadButton
+            payslipId={s.id}
+            fallbackName={`${s.reference}.pdf`}
+            variant="ghost"
+            iconOnly
+            className="h-7"
+          />
+        </div>
       ),
     },
   ];
@@ -243,6 +281,20 @@ export function PayslipsView() {
         <span className="ml-auto t-meta text-pp-text-muted">
           {loading ? "Loading..." : `${total} payslip${total === 1 ? "" : "s"}`}
         </span>
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={handleExportCsv}
+          disabled={exporting || total === 0}
+          title="Export every payslip matching the current filters as CSV"
+        >
+          {exporting ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+          )}
+          <span className="ml-1.5">Export CSV</span>
+        </Button>
       </Toolbar>
 
       <DataTable
@@ -365,6 +417,14 @@ export function PayslipsView() {
                     {formatINR(Number(active.net_salary) || 0)}
                   </span>
                 </div>
+              </div>
+
+              <div className="flex justify-end gap-2 border-t border-pp-border-light pt-3">
+                <PayslipPrintButton payslipId={active.id} variant="outline" />
+                <PayslipDownloadButton
+                  payslipId={active.id}
+                  fallbackName={`${active.reference}.pdf`}
+                />
               </div>
             </div>
           )}

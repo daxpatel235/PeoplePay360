@@ -11,9 +11,16 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
 const ROLE_SCOPE: Record<Role, string> = {
-  "HR Manager": "Full access, including user administration and Roles & Access",
-  "HR Payroll User": "Self-service only — My Workspace: own profile, payslips, time-off and mail",
-  "HR Payroll Manager": "Full payroll operations end to end, plus approval and disbursement",
+  Admin:
+    "Unlimited — every HR and payroll action, plus the audit log",
+  "HR Payroll Manager":
+    "Payroll end to end — payruns, payslips, payments and salary configuration. Reads people data; cannot approve leave or write contracts",
+  "HR Manager":
+    "People end to end — employees, contracts, schedules, attendance and leave approvals. Reads payroll; cannot run it",
+  User:
+    "Self-service only — My Workspace: own profile, payslips, time-off and notifications",
+  "HR Payroll User":
+    "Self-service only — My Workspace: own profile, payslips, time-off and notifications",
 };
 
 export function SettingsView() {
@@ -126,7 +133,7 @@ function PayrollTab() {
 }
 
 function AccessTab() {
-  const { user, can } = useAuth();
+  const { user } = useAuth();
 
   return (
     <div className="max-w-3xl space-y-5">
@@ -147,29 +154,11 @@ function AccessTab() {
       </Section>
 
       <Section title="Roles &amp; Access">
-        {can("roles:manage") ? (
-          <div className="flex items-center justify-between rounded-md border border-pp-border-light bg-card p-4">
-            <div>
-              <div className="t-body font-medium text-pp-text">
-                Manage other users&apos; roles and permissions
-              </div>
-              <div className="t-secondary text-pp-text-secondary">
-                Assign HR Payroll User / HR Payroll Manager, or grant and revoke
-                individual permissions. Changes apply immediately.
-              </div>
-            </div>
-            <Link href="/roles-access">
-              <Button variant="outline" size="sm">
-                Open <ArrowRight className="h-3.5 w-3.5" />
-              </Button>
-            </Link>
-          </div>
-        ) : (
-          <div className="rounded-md border border-pp-border-light bg-card p-4 t-secondary text-pp-text-secondary">
-            Roles and permissions are managed by your HR Manager. Contact them to
-            request a change.
-          </div>
-        )}
+        <div className="rounded-md border border-pp-border-light bg-card p-4 t-secondary text-pp-text-secondary">
+          Access is governed by four fixed roles — Admin, HR Manager, HR Payroll
+          Manager and HR Payroll User — each with a set scope that cannot be
+          changed. Roles are assigned when an account is created.
+        </div>
       </Section>
     </div>
   );

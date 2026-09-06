@@ -45,8 +45,9 @@ export default function SignupPage() {
         >
           <div className="mb-1 t-section-title text-pp-text">Create your organization</div>
           <p className="mb-4 t-secondary text-pp-text-secondary">
-            This creates your company&apos;s workspace and signs you in as
-            its HR Manager — the top authority for everything inside it.
+            This creates your company&apos;s workspace and signs you in as its
+            Admin — unlimited access, and the only role that can appoint your
+            HR Manager and HR Payroll Manager.
           </p>
 
           <div className="space-y-3">

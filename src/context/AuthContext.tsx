@@ -8,9 +8,16 @@ import React, {
   useMemo,
   useState,
 } from "react";
-import { AuthUser, Role, ROLE_NAME_TO_LABEL } from "@/types";
+import { AuthUser, Role, RoleCode, ROLE_NAME_TO_LABEL } from "@/types";
 import { Permission, hasPermission } from "@/lib/permissions";
-import { api, ApiError, getToken, setToken, AUTH_EXPIRED_EVENT } from "@/lib/api";
+import {
+  api,
+  ApiError,
+  getToken,
+  setToken,
+  migrateLegacyToken,
+  AUTH_EXPIRED_EVENT,
+} from "@/lib/api";
 
 interface BackendRole {
   id: string;
@@ -31,14 +38,19 @@ interface BackendUser {
 }
 
 function toAuthUser(u: BackendUser): AuthUser {
-  const roleName = u.roles[0]?.name ?? null;
+  const rawRole = u.roles[0]?.name ?? null;
+  const roleCode: RoleCode | null =
+    rawRole === "HR_PAYROLL_USER"
+      ? "USER"
+      : (rawRole as RoleCode | null);
   return {
     id: u.id,
     name: u.full_name,
     email: u.email,
-    role: roleName ? (ROLE_NAME_TO_LABEL[roleName] as Role) ?? null : null,
+    role: rawRole ? (ROLE_NAME_TO_LABEL[rawRole] as Role) ?? "User" : "User",
+    roleCode: roleCode ?? "USER",
     avatar: `https://api.dicebear.com/7.x/initials/svg?seed=${encodeURIComponent(u.full_name)}`,
-    title: roleName ? ROLE_NAME_TO_LABEL[roleName] ?? "Employee" : "Employee",
+    title: rawRole ? ROLE_NAME_TO_LABEL[rawRole] ?? "Employee" : "Employee",
     permissions: u.permissions,
     employeeId: u.employee_id,
     organizationId: u.organization_id,
@@ -49,6 +61,7 @@ function toAuthUser(u: BackendUser): AuthUser {
 interface AuthContextValue {
   user: AuthUser | null;
   role: Role | null;
+  roleCode: RoleCode | null;
   isLoading: boolean;
   isAuthenticated: boolean;
   loginError: string | null;
@@ -100,6 +113,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   // network effect. Inlining it keeps the linter's trace local to this effect.
   useEffect(() => {
     let cancelled = false;
+    // Runs before the first getToken() so a session carried over from the
+    // old localStorage-based build is adopted by this tab instead of being
+    // silently dropped at the login screen.
+    migrateLegacyToken();
     (async () => {
       const token = getToken();
       if (!token) {
@@ -198,6 +215,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const contextValue: AuthContextValue = {
     user,
     role: user?.role ?? null,
+    roleCode: user?.roleCode ?? null,
     isLoading,
     isAuthenticated: !!user,
     loginError,

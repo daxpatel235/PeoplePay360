@@ -35,6 +35,14 @@ class Settings(BaseSettings):
     OLLAMA_MODEL: str = "llama3.2"
     AI_ENABLED: bool = False
 
+    # Employee document storage. Files are written under this directory and
+    # only ever served back through an authenticated endpoint - the directory
+    # is deliberately NOT mounted as static files, because these are ID proofs
+    # and signed contracts that must stay behind the same per-employee
+    # ownership check the metadata uses.
+    UPLOAD_DIR: str = "./uploads"
+    MAX_UPLOAD_BYTES: int = 10 * 1024 * 1024  # 10 MB
+
     APP_ENV: str = "development"
     LOG_LEVEL: str = "INFO"
 

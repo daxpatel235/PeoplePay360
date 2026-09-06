@@ -2,7 +2,16 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Play, Check, ArrowRight, Banknote, AlertTriangle } from "lucide-react";
+import {
+  Plus,
+  Play,
+  Check,
+  ArrowRight,
+  Banknote,
+  AlertTriangle,
+  Download,
+  Loader2,
+} from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import type { Page, PayrunRead, SalaryStructureRead } from "@/types/api";
@@ -82,6 +91,7 @@ export function PayrunsView() {
   const [structures, setStructures] = useState<SalaryStructureRead[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [zipping, setZipping] = useState(false);
 
   const [isOpen, setIsOpen] = useState(false);
   const [draft, setDraft] = useState(() => {
@@ -121,6 +131,23 @@ export function PayrunsView() {
       await loadPayruns();
     })();
   }, [loadPayruns]);
+
+  /** Every payslip in the selected run, as one ZIP of PDFs. */
+  const handleDownloadAllPayslips = async () => {
+    if (!selected) return;
+    setZipping(true);
+    try {
+      await api.download(
+        `/payruns/${selected.id}/payslips.zip`,
+        `payslips-${selected.reference}.zip`
+      );
+      toast.success("Payslips downloaded.");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Could not download payslips.");
+    } finally {
+      setZipping(false);
+    }
+  };
 
   // Only needed to populate the create form, so it is skipped entirely for
   // a user who can view payruns but not salary configuration.
@@ -345,13 +372,33 @@ export function PayrunsView() {
           <Section
             title="Processing Steps"
             actions={
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => router.push(`/payslips?payrun=${selected.id}`)}
-              >
-                View payslips <ArrowRight className="h-3.5 w-3.5" />
-              </Button>
+              <div className="flex items-center gap-1.5">
+                {/* Only offered once the run has produced payslips: a DRAFT
+                    run has none, and the endpoint would 404. */}
+                {selected.employee_count > 0 && selected.status !== "DRAFT" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleDownloadAllPayslips}
+                    disabled={zipping}
+                    title="Download every payslip in this payrun as a ZIP of PDFs"
+                  >
+                    {zipping ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    <span className="ml-1.5">All payslips (ZIP)</span>
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => router.push(`/payslips?payrun=${selected.id}`)}
+                >
+                  View payslips <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              </div>
             }
           >
             <div className="divide-y divide-pp-border-light rounded-md border border-pp-border-light bg-card">

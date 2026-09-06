@@ -12,7 +12,6 @@ import {
   Banknote,
   BarChart3,
   Settings,
-  ShieldCheck,
   UserCircle,
   Wallet,
   Inbox,
@@ -34,7 +33,6 @@ export type NavItemKey =
   | "salary-rules"
   | "payments"
   | "reports"
-  | "roles-access"
   | "settings"
   | "my-profile"
   | "my-payroll"
@@ -50,9 +48,14 @@ export interface NavItem {
   /**
    * When set, this item shows only for these roles - on top of the
    * permission check, not instead of it. Used for role-specific screens
-   * ("My Workspace") that a permission alone can't express, since HR
-   * Manager and HR Payroll Manager also hold the same own:* baseline
-   * permissions that gate these items.
+   * ("My Workspace") that a permission alone can't express, since every
+   * role holds the same own:* baseline permissions that gate these items.
+   *
+   * The self-service tier must list BOTH "User" and "HR Payroll User":
+   * the backend has two role names for it (USER and HR_PAYROLL_USER) and
+   * ROLE_NAME_TO_LABEL collapses both to "User", so gating on the
+   * "HR Payroll User" label alone matched nobody and left that tier with
+   * an empty sidebar and a home-path redirect loop.
    */
   roleOnly?: Role[];
 }
@@ -77,9 +80,8 @@ export const NAV_SECTIONS: NavSection[] = [
       { key: "attendance", label: "Attendance", icon: Clock, permission: "attendance:view", breadcrumb: "Attendance" },
       // This screen is the approval queue: its primary call is
       // /time-off/pending, which requires timeoff:approve. Gating it on the
-      // weaker timeoff:read advertised the page to users whose very first
-      // request 403s - which is exactly what happens when an HR Manager
-      // revokes timeoff:approve from a manager in Roles & Access.
+      // weaker timeoff:read would advertise the page to users whose very
+      // first request 403s.
       { key: "time-off", label: "Time Off", icon: CalendarDays, permission: "timeoff:approve", breadcrumb: "Time Off" },
     ],
   },
@@ -102,16 +104,15 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: "My Workspace",
     items: [
-      { key: "my-profile", label: "My Profile", icon: UserCircle, permission: "own:profile", breadcrumb: "My Profile", roleOnly: ["HR Payroll User"] },
-      { key: "my-payroll", label: "My Payroll", icon: Wallet, permission: "own:payslip", breadcrumb: "My Payroll", roleOnly: ["HR Payroll User"] },
-      { key: "my-time-off", label: "My Time Off", icon: CalendarDays, permission: "own:timeoff", breadcrumb: "My Time Off", roleOnly: ["HR Payroll User"] },
-      { key: "my-mail", label: "Inbox", icon: Inbox, permission: "own:mail", breadcrumb: "Inbox", roleOnly: ["HR Payroll User"] },
+      { key: "my-profile", label: "My Profile", icon: UserCircle, permission: "own:profile", breadcrumb: "My Profile", roleOnly: ["User", "HR Payroll User"] },
+      { key: "my-payroll", label: "My Payroll", icon: Wallet, permission: "own:payslip", breadcrumb: "My Payroll", roleOnly: ["User", "HR Payroll User"] },
+      { key: "my-time-off", label: "My Time Off", icon: CalendarDays, permission: "own:timeoff", breadcrumb: "My Time Off", roleOnly: ["User", "HR Payroll User"] },
+      { key: "my-mail", label: "Inbox", icon: Inbox, permission: "own:mail", breadcrumb: "Inbox", roleOnly: ["User", "HR Payroll User"] },
     ],
   },
   {
     title: "Administration",
     items: [
-      { key: "roles-access", label: "Roles & Access", icon: ShieldCheck, permission: "roles:manage", breadcrumb: "Roles & Access" },
       // Settings reads only the current session (organization name, own role)
       // from /auth/me, which every authenticated user already has.
       { key: "settings", label: "Settings", icon: Settings, permission: "own:profile", breadcrumb: "Settings" },

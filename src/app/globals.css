@@ -64,14 +64,6 @@
   --input: var(--pp-border);
   --ring: var(--pp-primary);
 
-  /* Charts — restrained, professional */
-  --chart-1: #0F766E;
-  --chart-2: #14B8A6;
-  --chart-3: #16A34A;
-  --chart-4: #D97706;
-  --chart-5: #64748B;
-  --chart-6: #DC2626;
-
   --sidebar: var(--pp-surface);
   --sidebar-foreground: var(--pp-text);
   --sidebar-primary: var(--pp-primary);
@@ -102,11 +94,6 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);

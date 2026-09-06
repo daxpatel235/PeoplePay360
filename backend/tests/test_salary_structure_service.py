@@ -133,7 +133,7 @@ def test_reorder_rules(db: Session, org: Organization, structure):
     assert by_code["TRANSPORT"] == 35
 
 
-def test_structure_used_by_a_payrun_cannot_be_deleted(
+def test_structure_used_by_a_payrun_cannot_be_archived(
     db: Session, org: Organization, structure: SalaryStructure
 ):
     from datetime import date
@@ -150,6 +150,15 @@ def test_structure_used_by_a_payrun_cannot_be_deleted(
     )
     db.commit()
 
+    service = SalaryStructureService(db, org.id)
     with pytest.raises(ConflictError) as exc:
-        SalaryStructureService(db, org.id).delete(structure)
+        service.archive(structure)
     assert exc.value.code == "STRUCTURE_IN_USE"
+
+    # Deactivation is the always-available alternative: it stops the
+    # structure being chosen for new payruns while the payrun that used it
+    # stays explicable against it.
+    service.set_active(structure, False)
+    db.commit()
+    assert structure.active is False
+    assert structure.is_archived is False

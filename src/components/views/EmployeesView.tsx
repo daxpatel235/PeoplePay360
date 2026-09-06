@@ -5,9 +5,29 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import * as z from "zod";
-import { Plus, Search, ChevronLeft, ChevronRight } from "lucide-react";
-import { PageShell, PageHeader, Toolbar, DataTable, StatusBadge } from "@/components/erp";
-import type { Column } from "@/components/erp";
+import {
+  Plus,
+  Search,
+  ChevronLeft,
+  ChevronRight,
+  Archive,
+  ArchiveRestore,
+  UserMinus,
+  UserCheck,
+  PauseCircle,
+  Eye,
+} from "lucide-react";
+import {
+  PageShell,
+  PageHeader,
+  Toolbar,
+  DataTable,
+  StatusBadge,
+  RowActions,
+  ArchiveTabs,
+  ArchivedNotice,
+} from "@/components/erp";
+import type { Column, RowAction } from "@/components/erp";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -46,6 +66,8 @@ interface EmployeeRead {
   status: string;
   working_schedule_id: string | null;
   avatar_url: string | null;
+  is_archived: boolean;
+  archive_reason: string | null;
 }
 
 interface Page<T> {
@@ -102,6 +124,10 @@ export function EmployeesView() {
   const [status, setStatus] = useState("all");
   const [page, setPage] = useState(1);
   const [submitting, setSubmitting] = useState(false);
+  // Active vs Archived. Nothing is ever deleted, so the archived set is a
+  // first-class view of the same data rather than a hidden graveyard.
+  const [tab, setTab] = useState<"active" | "archived">("active");
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -126,6 +152,7 @@ export function EmployeesView() {
         search: query || undefined,
         department: dept === "all" ? undefined : dept,
         status: status === "all" ? undefined : status,
+        archived: tab === "archived" ? true : undefined,
       });
       setItems(data.items);
       setTotal(data.total);
@@ -135,7 +162,7 @@ export function EmployeesView() {
     } finally {
       setLoading(false);
     }
-  }, [page, query, dept, status]);
+  }, [page, query, dept, status, tab]);
 
   useEffect(() => {
     (async () => {
@@ -177,6 +204,102 @@ export function EmployeesView() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  /**
+   * Every lifecycle transition goes through here: one POST, one toast, one
+   * reload. There is deliberately no delete handler - the API has no
+   * employee DELETE, and the actions below cover every reason someone would
+   * have wanted one.
+   */
+  const runAction = async (
+    employee: EmployeeRead,
+    action: string,
+    body: Record<string, unknown> = {},
+    successMessage?: string
+  ) => {
+    setBusyId(employee.id);
+    try {
+      const updated = await api.post<EmployeeRead>(
+        `/employees/${employee.id}/${action}`,
+        body
+      );
+      toast.success(successMessage ?? `${updated.full_name} updated.`);
+      await loadEmployees();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Action failed.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const actionsFor = (e: EmployeeRead): RowAction[] => {
+    const terminated = e.status === "TERMINATED";
+    const onLeave = e.status === "ON_LEAVE";
+    return [
+      {
+        key: "open",
+        label: "Open profile",
+        icon: Eye,
+        onSelect: () => router.push(`/employees/${e.id}`),
+      },
+      {
+        key: "restore",
+        label: "Restore to directory",
+        icon: ArchiveRestore,
+        hidden: !e.is_archived || !canEdit,
+        onSelect: () =>
+          runAction(e, "restore", {}, `${e.full_name} restored to the directory.`),
+      },
+      {
+        key: "reactivate",
+        label: "Reactivate",
+        icon: UserCheck,
+        hidden: e.is_archived || !canEdit || e.status === "ACTIVE",
+        onSelect: () => runAction(e, "reactivate", {}, `${e.full_name} is active again.`),
+      },
+      {
+        key: "on-leave",
+        label: onLeave ? "Mark as active" : "Mark as on leave",
+        icon: PauseCircle,
+        hidden: e.is_archived || !canEdit || terminated,
+        onSelect: () =>
+          runAction(e, "status", { status: onLeave ? "ACTIVE" : "ON_LEAVE" }),
+      },
+      {
+        key: "inactive",
+        label: "Mark as inactive",
+        icon: PauseCircle,
+        hidden: e.is_archived || !canEdit || terminated || e.status === "INACTIVE",
+        withdrawing: true,
+        onSelect: () => runAction(e, "status", { status: "INACTIVE" }),
+      },
+      {
+        key: "terminate",
+        label: "Terminate employment",
+        icon: UserMinus,
+        hidden: e.is_archived || !canEdit,
+        disabled: terminated,
+        disabledReason: "This employee is already terminated.",
+        withdrawing: true,
+        onSelect: () =>
+          runAction(e, "terminate", {}, `${e.full_name} terminated. Payroll history kept.`),
+      },
+      {
+        key: "archive",
+        label: "Archive",
+        icon: Archive,
+        hidden: e.is_archived || !canEdit,
+        withdrawing: true,
+        onSelect: () =>
+          runAction(
+            e,
+            "archive",
+            {},
+            `${e.full_name} archived. Nothing deleted - restore any time.`
+          ),
+      },
+    ];
   };
 
   const columns: Column<EmployeeRead>[] = [
@@ -233,6 +356,16 @@ export function EmployeesView() {
       width: "100px",
       render: (e) => <StatusBadge status={STATUS_LABEL[e.status] ?? e.status} />,
     },
+    {
+      key: "actions",
+      header: "",
+      width: "56px",
+      render: (e) => (
+        <div className="flex justify-end">
+          <RowActions actions={actionsFor(e)} busy={busyId === e.id} />
+        </div>
+      ),
+    },
   ];
 
   return (
@@ -241,12 +374,22 @@ export function EmployeesView() {
         title="Employees"
         description="Manage workforce records, positions, and schedule assignments."
         actions={
-          canEdit && (
+          canEdit &&
+          tab === "active" && (
             <Button onClick={open}>
               <Plus className="h-4 w-4" /> New Employee
             </Button>
           )
         }
+      />
+
+      <ArchiveTabs
+        value={tab}
+        onChange={(next) => {
+          setTab(next);
+          setPage(1);
+        }}
+        activeLabel="Directory"
       />
 
       <Toolbar>
@@ -307,12 +450,20 @@ export function EmployeesView() {
         </span>
       </Toolbar>
 
+      {tab === "archived" && <ArchivedNotice entity="employees" />}
+
       <DataTable
         columns={columns}
         rows={items}
         getRowId={(e) => e.id}
         onRowClick={(e) => router.push(`/employees/${e.id}`)}
-        emptyMessage={loading ? "Loading employees…" : "No employees match the current filters"}
+        emptyMessage={
+          loading
+            ? "Loading employees…"
+            : tab === "archived"
+              ? "No archived employees"
+              : "No employees match the current filters"
+        }
       />
 
       <div className="flex items-center justify-between">

@@ -206,6 +206,9 @@ class ContextBuilder:
             .where(Attendance.employee_id == employee_id)
             .where(Attendance.date >= period_start)
             .where(Attendance.date <= period_end)
+            # Archived records were withdrawn from the register, so they must
+            # not contribute worked hours or overtime to anyone's pay.
+            .where(Attendance.is_archived.is_(False))
         )
         records = list(self.db.execute(stmt).scalars().all())
 

@@ -359,7 +359,7 @@ export function SalaryStructuresView() {
 
       {structures.length > 0 && (
         <Select
-          value={structureId ?? undefined}
+          value={structureId}
           onValueChange={(v) => v && setStructureId(v)}
         >
           <SelectTrigger className="w-[280px]">

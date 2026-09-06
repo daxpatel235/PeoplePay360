@@ -36,7 +36,7 @@ class RegisterRequest(BaseModel):
     """Creates a brand-new organization and its founding HR Manager.
 
     This is the only public endpoint that creates data. Every other user
-    is created afterwards by that HR Manager via the Roles & Access screen.
+    is created afterwards during setup/seeding.
     """
 
     organization_name: str = Field(min_length=2, max_length=200)

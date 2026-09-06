@@ -82,7 +82,9 @@ def client():
         hashed_password=hash_password(PASSWORD),
         is_active=True,
     )
-    manager.roles = [roles[RoleName.HR_PAYROLL_MANAGER]]
+    # Leave approval is a people decision, so the approving manager in these
+    # tests is the HR Manager - the Payroll Manager has no timeoff:approve.
+    manager.roles = [roles[RoleName.HR_MANAGER]]
     db.add(manager)
     db.flush()
 

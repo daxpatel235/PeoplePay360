@@ -21,6 +21,12 @@ import { Button } from "@/components/ui/button";
 import { api, ApiError } from "@/lib/api";
 import { formatINR } from "@/lib/utils";
 import { toast } from "sonner";
+import { useAuth } from "@/context/AuthContext";
+import { RenewContractDialog } from "@/components/contracts/RenewContractDialog";
+// The overview returns the full contract shape, so use the shared type rather
+// than a narrowed local copy - the renewal dialog needs the fields it carries
+// (employee_id, salary_structure_id, working_schedule_id).
+import type { ContractRead } from "@/types/api";
 
 interface EmployeeRead {
   id: string;
@@ -50,17 +56,6 @@ interface EmployeeRead {
   tax_identifier: string | null;
   avatar_url: string | null;
   has_bank_details: boolean;
-}
-
-interface ContractRead {
-  id: string;
-  contract_number: string;
-  start_date: string;
-  end_date: string | null;
-  wage: string;
-  wage_type: string;
-  employment_type: string;
-  status: string;
 }
 
 interface Warning {
@@ -163,10 +158,13 @@ function initials(name: string): string {
 
 export function EmployeeDetailView({ employeeId }: { employeeId: string }) {
   const router = useRouter();
+  const { can } = useAuth();
+  const canEditContracts = can("contract:edit");
   const [overview, setOverview] = useState<OverviewData | null>(null);
   const [history, setHistory] = useState<PayrollHistoryRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [renewOpen, setRenewOpen] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -279,23 +277,42 @@ export function EmployeeDetailView({ employeeId }: { employeeId: string }) {
 
       {overview.warnings.length > 0 && (
         <div className="space-y-2">
-          {overview.warnings.map((w) => (
-            <div
-              key={w.code}
-              className={`flex items-center gap-2 rounded-md border px-3 py-2 t-secondary ${
-                w.severity === "ERROR"
-                  ? "border-pp-error/30 bg-pp-error-bg text-pp-error"
-                  : "border-pp-warning/30 bg-pp-warning-bg text-pp-warning"
-              }`}
-            >
-              {w.severity === "ERROR" ? (
-                <ShieldAlert className="h-4 w-4 shrink-0" />
-              ) : (
-                <AlertTriangle className="h-4 w-4 shrink-0" />
-              )}
-              {w.message}
-            </div>
-          ))}
+          {overview.warnings.map((w) => {
+            // An expiring contract is actionable, so the warning that reports
+            // it also offers the fix instead of leaving the user to work out
+            // where renewal lives.
+            const canRenew =
+              w.code === "CONTRACT_EXPIRING" &&
+              canEditContracts &&
+              !!overview.active_contract?.end_date;
+            return (
+              <div
+                key={w.code}
+                className={`flex items-center gap-2 rounded-md border px-3 py-2 t-secondary ${
+                  w.severity === "ERROR"
+                    ? "border-pp-error/30 bg-pp-error-bg text-pp-error"
+                    : "border-pp-warning/30 bg-pp-warning-bg text-pp-warning"
+                }`}
+              >
+                {w.severity === "ERROR" ? (
+                  <ShieldAlert className="h-4 w-4 shrink-0" />
+                ) : (
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                )}
+                <span className="min-w-0 flex-1">{w.message}</span>
+                {canRenew && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 shrink-0 bg-card"
+                    onClick={() => setRenewOpen(true)}
+                  >
+                    Renew
+                  </Button>
+                )}
+              </div>
+            );
+          })}
         </div>
       )}
 
@@ -369,6 +386,18 @@ export function EmployeeDetailView({ employeeId }: { employeeId: string }) {
                     <Row label="Start Date" value={formatDate(overview.active_contract.start_date)} />
                     <Row label="End Date" value={formatDate(overview.active_contract.end_date)} />
                     <Row label="Status" value={<StatusBadge status={overview.active_contract.status} />} />
+                    {canEditContracts && overview.active_contract.end_date && (
+                      <div className="flex justify-end border-t border-pp-border-light pt-2.5">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7"
+                          onClick={() => setRenewOpen(true)}
+                        >
+                          Renew Contract
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 ) : (
                   <p className="text-pp-text-muted">No active contract on file.</p>
@@ -511,6 +540,14 @@ export function EmployeeDetailView({ employeeId }: { employeeId: string }) {
           </div>
         </TabsContent>
       </Tabs>
+
+      <RenewContractDialog
+        contract={overview.active_contract}
+        employeeName={emp.full_name}
+        open={renewOpen}
+        onOpenChange={setRenewOpen}
+        onRenewed={load}
+      />
     </PageShell>
   );
 }

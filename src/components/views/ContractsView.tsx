@@ -1,7 +1,18 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Search, AlertTriangle } from "lucide-react";
+import {
+  Plus,
+  Search,
+  AlertTriangle,
+  Archive,
+  ArchiveRestore,
+  Copy,
+  PlayCircle,
+  XCircle,
+  Ban,
+  RefreshCw,
+} from "lucide-react";
 import { toast } from "sonner";
 import { api, ApiError } from "@/lib/api";
 import type {
@@ -11,8 +22,18 @@ import type {
   SalaryStructureRead,
   WorkingScheduleRead,
 } from "@/types/api";
-import { PageShell, PageHeader, Toolbar, DataTable, StatusBadge, KpiCard } from "@/components/erp";
-import type { Column } from "@/components/erp";
+import {
+  PageShell,
+  PageHeader,
+  Toolbar,
+  DataTable,
+  StatusBadge,
+  KpiCard,
+  RowActions,
+  ArchiveTabs,
+  ArchivedNotice,
+} from "@/components/erp";
+import type { Column, RowAction } from "@/components/erp";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -33,6 +54,7 @@ import {
 } from "@/components/ui/sheet";
 import { useAuth } from "@/context/AuthContext";
 import { formatINR } from "@/lib/utils";
+import { RenewContractDialog } from "@/components/contracts/RenewContractDialog";
 
 const PAGE_SIZE = 25;
 
@@ -98,6 +120,11 @@ export function ContractsView() {
   const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
+  const [renewing, setRenewing] = useState<ContractRead | null>(null);
+  // Active vs Archived. Contracts are never deleted - they are the legal
+  // basis for every payslip issued under them.
+  const [tab, setTab] = useState<"active" | "archived">("active");
+  const [busyId, setBusyId] = useState<string | null>(null);
 
   const employeeById = useMemo(
     () => new Map(employees.map((e) => [e.id, e])),
@@ -111,6 +138,7 @@ export function ContractsView() {
         page,
         page_size: PAGE_SIZE,
         status: statusFilter === "all" ? undefined : statusFilter,
+        archived: tab === "archived" ? true : undefined,
       });
       setContracts(data.items);
       setTotal(data.total);
@@ -120,7 +148,7 @@ export function ContractsView() {
     } finally {
       setLoading(false);
     }
-  }, [page, statusFilter]);
+  }, [page, statusFilter, tab]);
 
   useEffect(() => {
     (async () => {
@@ -229,6 +257,118 @@ export function ContractsView() {
       return sum + (c.wage_type === "MONTHLY" ? wage * 12 : wage);
     }, 0);
 
+  /**
+   * One POST per lifecycle transition. There is no delete: a contract is the
+   * legal basis for every payslip issued under it, so it is terminated,
+   * cancelled or archived - each reversible or additive, and all audited.
+   */
+  const runAction = async (
+    contract: ContractRead,
+    action: string,
+    body: Record<string, unknown> = {},
+    successMessage?: string
+  ) => {
+    setBusyId(contract.id);
+    try {
+      await api.post<ContractRead>(`/contracts/${contract.id}/${action}`, body);
+      toast.success(successMessage ?? `Contract ${contract.contract_number} updated.`);
+      await loadContracts();
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "Action failed.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const actionsFor = (c: ContractRead): RowAction[] => {
+    const isActive = c.status === "ACTIVE";
+    const isDraft = c.status === "DRAFT";
+    const isClosed = c.status === "TERMINATED" || c.status === "CANCELLED";
+    // Renewal only makes sense for a fixed-term contract that is still
+    // running: an open-ended one never expires, and a closed one is
+    // superseded rather than continued.
+    const renewable = !!c.end_date && (isActive || c.status === "EXPIRED");
+
+    return [
+      {
+        key: "renew",
+        label: "Renew…",
+        icon: RefreshCw,
+        hidden: !canEdit || c.is_archived || !renewable,
+        onSelect: () => setRenewing(c),
+      },
+      {
+        key: "duplicate",
+        label: "Duplicate as draft",
+        icon: Copy,
+        hidden: !canEdit || c.is_archived,
+        onSelect: () =>
+          runAction(
+            c,
+            "duplicate",
+            {},
+            `Draft copy of ${c.contract_number} created.`
+          ),
+      },
+      {
+        key: "activate",
+        label: "Activate",
+        icon: PlayCircle,
+        hidden: !canEdit || c.is_archived || !isDraft,
+        onSelect: () => runAction(c, "activate", {}, `${c.contract_number} is now active.`),
+      },
+      {
+        key: "restore",
+        label: "Restore",
+        icon: ArchiveRestore,
+        hidden: !canEdit || !c.is_archived,
+        onSelect: () => runAction(c, "restore", {}, `${c.contract_number} restored.`),
+      },
+      {
+        key: "terminate",
+        label: "Terminate",
+        icon: XCircle,
+        hidden: !canEdit || c.is_archived,
+        disabled: isClosed,
+        disabledReason: "This contract is already closed.",
+        withdrawing: true,
+        onSelect: () =>
+          runAction(
+            c,
+            "terminate",
+            {},
+            `${c.contract_number} terminated. Payslips under it are kept.`
+          ),
+      },
+      {
+        key: "cancel",
+        label: "Cancel (never took effect)",
+        icon: Ban,
+        hidden: !canEdit || c.is_archived,
+        disabled: isClosed,
+        disabledReason: "This contract is already closed.",
+        withdrawing: true,
+        onSelect: () => runAction(c, "cancel", {}, `${c.contract_number} cancelled.`),
+      },
+      {
+        key: "archive",
+        label: "Archive",
+        icon: Archive,
+        hidden: !canEdit || c.is_archived,
+        disabled: isActive,
+        disabledReason: "Terminate or cancel an active contract before archiving it.",
+        withdrawing: true,
+        onSelect: () =>
+          runAction(
+            c,
+            "archive",
+            {},
+            `${c.contract_number} archived. Nothing deleted - restore any time.`
+          ),
+      },
+    ];
+  };
+
   const columns: Column<ContractRead>[] = [
     {
       key: "code",
@@ -263,11 +403,24 @@ export function ContractsView() {
       key: "period",
       header: "Validity",
       hideBelow: "md",
-      render: (c) => (
-        <span className="num text-pp-text-secondary">
-          {c.start_date} to {c.end_date ?? "open-ended"}
-        </span>
-      ),
+      render: (c) => {
+        const days = daysRemaining(c.end_date);
+        const expiring = c.status === "ACTIVE" && days !== null && days >= 0 && days <= 30;
+        return (
+          <div className="min-w-0">
+            <div className="num text-pp-text-secondary">
+              {c.start_date} to {c.end_date ?? "open-ended"}
+            </div>
+            {/* Same 30-day window the employee profile warns on, so the two
+                screens can't disagree about which contracts need attention. */}
+            {expiring && (
+              <div className="t-meta text-pp-warning">
+                Expires in {days} day{days === 1 ? "" : "s"}
+              </div>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: "wage",
@@ -288,6 +441,16 @@ export function ContractsView() {
       width: "120px",
       render: (c) => <StatusBadge status={STATUS_LABEL[c.status] ?? c.status} />,
     },
+    {
+      key: "actions",
+      header: "",
+      width: "56px",
+      render: (c) => (
+        <div className="flex justify-end">
+          <RowActions actions={actionsFor(c)} busy={busyId === c.id} />
+        </div>
+      ),
+    },
   ];
 
   return (
@@ -296,7 +459,8 @@ export function ContractsView() {
         title="Contracts"
         description="Employment agreements, terms, and renewal tracking."
         actions={
-          canEdit && (
+          canEdit &&
+          tab === "active" && (
             <Button onClick={openSheet}>
               <Plus className="h-4 w-4" /> New Contract
             </Button>
@@ -315,6 +479,15 @@ export function ContractsView() {
         />
         <KpiCard label="Annualised Value" value={formatINR(contractedValue)} />
       </div>
+
+      <ArchiveTabs
+        value={tab}
+        onChange={(next) => {
+          setTab(next);
+          setPage(1);
+        }}
+        activeLabel="Contracts"
+      />
 
       <Toolbar>
         <div className="relative min-w-[240px] flex-1">
@@ -351,11 +524,19 @@ export function ContractsView() {
         </span>
       </Toolbar>
 
+      {tab === "archived" && <ArchivedNotice entity="contracts" />}
+
       <DataTable
         columns={columns}
         rows={filtered}
         getRowId={(c) => c.id}
-        emptyMessage={loading ? "Loading contracts..." : "No contracts found"}
+        emptyMessage={
+          loading
+            ? "Loading contracts..."
+            : tab === "archived"
+              ? "No archived contracts"
+              : "No contracts found"
+        }
       />
 
       {totalPages > 1 && (
@@ -383,6 +564,18 @@ export function ContractsView() {
           </div>
         </div>
       )}
+
+      <RenewContractDialog
+        contract={renewing}
+        employeeName={
+          renewing ? employeeById.get(renewing.employee_id)?.full_name : undefined
+        }
+        open={renewing !== null}
+        onOpenChange={(open) => {
+          if (!open) setRenewing(null);
+        }}
+        onRenewed={loadContracts}
+      />
 
       <Sheet open={isOpen} onOpenChange={setIsOpen}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-lg">

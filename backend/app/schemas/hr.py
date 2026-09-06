@@ -19,6 +19,14 @@ from app.models.enums import (
     WageType,
 )
 
+# Re-exported for routers that import every request shape from this module;
+# the definitions live in app.schemas.common because payroll uses them too.
+from app.schemas.common import (  # noqa: F401
+    ArchiveRequest,
+    DuplicateRequest,
+    SetActiveRequest,
+)
+
 
 # --------------------------------------------------------------------------
 # Working schedules
@@ -196,13 +204,50 @@ class EmployeeRead(BaseModel):
     working_schedule_id: uuid.UUID | None = None
     user_id: uuid.UUID | None = None
     has_bank_details: bool
+    is_archived: bool = False
+    archived_at: datetime | None = None
+    archive_reason: str | None = None
     created_at: datetime
     updated_at: datetime
 
 
 # --------------------------------------------------------------------------
+# Employee lifecycle actions
+#
+# This API has no employee DELETE - see app.routers.employees. These are the
+# reversible transitions that replace it.
+# --------------------------------------------------------------------------
+
+
+class EmployeeArchiveRequest(ArchiveRequest):
+    pass
+
+
+class EmployeeTerminateRequest(BaseModel):
+    termination_date: date | None = Field(
+        None, description="Effective date; defaults to today. Any active "
+        "contract is closed on this date."
+    )
+    reason: str | None = Field(None, max_length=255)
+
+
+class EmployeeStatusRequest(BaseModel):
+    status: EmployeeStatus = Field(
+        description="ACTIVE, ON_LEAVE or INACTIVE. TERMINATED is not "
+        "settable here - use /terminate, which also closes contracts."
+    )
+
+
+# --------------------------------------------------------------------------
 # Contracts
 # --------------------------------------------------------------------------
+
+
+class ContractTerminateRequest(BaseModel):
+    end_date: date | None = Field(
+        None, description="Effective end date; defaults to today."
+    )
+    reason: str | None = Field(None, max_length=255)
 
 
 class ContractBase(BaseModel):
@@ -263,6 +308,9 @@ class ContractRead(BaseModel):
     working_schedule_id: uuid.UUID | None = None
     status: str
     terms: str | None = None
+    is_archived: bool = False
+    archived_at: datetime | None = None
+    archive_reason: str | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -303,6 +351,9 @@ class AttendanceRead(BaseModel):
     status: str
     correction_reason: str | None = None
     corrected_at: datetime | None = None
+    is_archived: bool = False
+    archived_at: datetime | None = None
+    archive_reason: str | None = None
 
 
 # --------------------------------------------------------------------------
@@ -349,6 +400,9 @@ class TimeOffTypeRead(BaseModel):
     allow_negative_balance: bool
     active: bool
     description: str | None = None
+    is_archived: bool = False
+    archived_at: datetime | None = None
+    archive_reason: str | None = None
 
 
 class TimeOffAllocationCreate(BaseModel):

@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi.responses import Response
 
 from app.core.dependencies import CurrentOrgId, CurrentUser, DbSession, require_permission
+from app.core.exceptions import NotFoundError
 from app.core.permissions import P
+from app.models.auth import Organization
 from app.models.payroll import Payrun
 from app.schemas.common import Envelope, Page
 from app.schemas.payroll import (
@@ -24,8 +28,11 @@ from app.schemas.payroll import (
     ValidationCheck as ValidationCheckSchema,
     ValidationReport as ValidationReportSchema,
 )
+from app.models.enums import PayslipStatus
 from app.services.audit_service import AuditService
+from app.services.mail_service import MailService, payslip_available_mail
 from app.services.eligibility_service import EligibilityReport
+from app.services.payslip_document_service import PayslipDocumentService
 from app.services.payrun_service import PayrunService
 
 router = APIRouter(prefix="/payruns", tags=["Payruns"])
@@ -173,6 +180,47 @@ def payrun_payslips(
 ):
     payrun = PayrunService(db, org_id).get(payrun_id)
     return Envelope(data=[PayslipRead.model_validate(s) for s in payrun.payslips])
+
+
+@router.get(
+    "/{payrun_id}/payslips.zip",
+    summary="Download every payslip in a payrun as a ZIP of PDFs",
+    description=(
+        "One PDF per payslip, named by employee code and period. Intended for "
+        "the payroll officer who distributes or files a whole run at once; "
+        "requires payslip:read, so it is not reachable by the self-service "
+        "tier - an employee downloads their own payslip individually."
+    ),
+    response_class=Response,
+    responses={
+        200: {"content": {"application/zip": {}}, "description": "ZIP archive"},
+        404: {"description": "Payrun not found, or it has no payslips yet"},
+    },
+)
+def download_payrun_payslips_zip(
+    payrun_id: uuid.UUID,
+    db: DbSession,
+    org_id: CurrentOrgId,
+    _: Annotated[Any, Depends(require_permission(P.PAYSLIP_READ))],
+):
+    payrun = PayrunService(db, org_id).get(payrun_id)
+    if not payrun.payslips:
+        raise NotFoundError(
+            "This payrun has no payslips yet. Compute it first.",
+            details={"payrun_reference": payrun.reference},
+        )
+
+    organization = db.get(Organization, org_id)
+    archive = PayslipDocumentService(organization).render_zip(payrun.payslips)
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "-", f"payslips-{payrun.reference}")
+    return Response(
+        content=archive,
+        media_type="application/zip",
+        headers={
+            "Content-Disposition": f'attachment; filename="{stem}.zip"',
+            "Access-Control-Expose-Headers": "Content-Disposition",
+        },
+    )
 
 
 @router.post(
@@ -329,12 +377,42 @@ def mark_payrun_paid(
         transaction_reference=payload.transaction_reference,
     )
 
+    # Tell each employee their payslip is ready. Paying a run is the moment
+    # money is committed to them, and it was changing their records silently -
+    # the same gap the time-off submission had. Employees with no login are
+    # skipped, and a delivery failure must never undo a completed payrun.
+    mail_service = MailService(db, org_id)
+    notified = 0
+    for payslip in payrun.payslips:
+        employee = payslip.employee
+        if employee is None or employee.user_id is None:
+            continue
+        if payslip.status == PayslipStatus.CANCELLED:
+            continue
+        subject, body = payslip_available_mail(
+            employee_full_name=employee.full_name,
+            period_start=payslip.period_start.isoformat(),
+            period_end=payslip.period_end.isoformat(),
+            net_salary=str(payslip.net_salary),
+            payment_date=payload.payment_date.isoformat() if payload.payment_date else None,
+        )
+        mail_service.send(
+            recipient_user_id=employee.user_id,
+            sender_name=user.full_name,
+            category="PAYSLIP_AVAILABLE",
+            subject=subject,
+            body=body,
+            related_entity_type="Payslip",
+            related_entity_id=str(payslip.id),
+        )
+        notified += 1
+
     AuditService(db).log(
         action="payrun.mark_paid",
         user=user,
         entity_type="Payrun",
         entity_id=str(payrun.id),
-        new_values={"payments_created": len(payments)},
+        new_values={"payments_created": len(payments), "employees_notified": notified},
         ip_address=request.client.host if request.client else None,
     )
     db.commit()

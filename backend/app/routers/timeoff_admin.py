@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, Query, Request, status
 
 from app.core.dependencies import CurrentOrgId, DbSession, require_permission
 from app.core.permissions import P
-from app.schemas.common import Envelope, Page
+from app.schemas.common import ArchiveRequest, Envelope, Page, SetActiveRequest
 from app.schemas.hr import (
     TimeOffAllocationCreate,
     TimeOffAllocationRead,
@@ -43,14 +43,21 @@ router = APIRouter(prefix="/time-off", tags=["Time Off Configuration"])
     "/types",
     response_model=Envelope[list[TimeOffTypeRead]],
     summary="List time off types",
+    description=(
+        "Pass `archived=true` for the Archived tab - archived types are "
+        "hidden here by default but are never deleted."
+    ),
 )
 def list_time_off_types(
     db: DbSession,
     org_id: CurrentOrgId,
     _: Annotated[Any, Depends(require_permission(P.TIMEOFF_READ))],
     active_only: bool = False,
+    archived: bool = Query(False, description="Show archived types instead."),
 ):
-    types = TimeOffAdminService(db, org_id).list_types(active_only=active_only)
+    types = TimeOffAdminService(db, org_id).list_types(
+        active_only=active_only, archived=archived
+    )
     return Envelope(data=[TimeOffTypeRead.model_validate(t) for t in types])
 
 
@@ -140,35 +147,113 @@ def update_time_off_type(
     )
 
 
-@router.delete(
-    "/types/{type_id}",
-    response_model=Envelope[dict],
-    summary="Delete a time off type",
-    description="Refused once requests exist against the type.",
+# ---------------------------------------------------------------------------
+# Leave type lifecycle - no DELETE. An employee's leave history must keep
+# naming the type it was taken under, so types are archived or deactivated.
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/types/{type_id}/archive",
+    response_model=Envelope[TimeOffTypeRead],
+    summary="Archive a time off type (reversible)",
+    description=(
+        "Hides a leave type from the workspace. Refused once requests exist "
+        "against it - that history must keep naming it. Deactivate instead "
+        "to stop new requests while the history stays readable."
+    ),
     responses={409: {"description": "Type is in use"}},
 )
-def delete_time_off_type(
+def archive_time_off_type(
     type_id: uuid.UUID,
+    payload: ArchiveRequest,
     request: Request,
     db: DbSession,
     org_id: CurrentOrgId,
     user: Annotated[Any, Depends(require_permission(P.TIMEOFF_DELETE))],
 ):
     service = TimeOffAdminService(db, org_id)
-    off_type = service.get_type(type_id)
-    snapshot = {"code": off_type.code, "name": off_type.name}
-    service.delete_type(off_type)
-
+    off_type = service.archive_type(
+        service.get_type(type_id), actor=user, reason=payload.reason
+    )
     AuditService(db).log(
-        action="timeoff_type.delete",
+        action="timeoff_type.archive",
         user=user,
         entity_type="TimeOffType",
         entity_id=str(type_id),
-        old_values=snapshot,
+        new_values={"code": off_type.code, "reason": payload.reason},
         ip_address=request.client.host if request.client else None,
     )
     db.commit()
-    return Envelope(data={"deleted": True}, message="Time off type deleted.")
+    return Envelope(
+        data=TimeOffTypeRead.model_validate(off_type),
+        message=f"Leave type {off_type.code} archived. Restore at any time.",
+    )
+
+
+@router.post(
+    "/types/{type_id}/restore",
+    response_model=Envelope[TimeOffTypeRead],
+    summary="Restore an archived time off type",
+)
+def restore_time_off_type(
+    type_id: uuid.UUID,
+    request: Request,
+    db: DbSession,
+    org_id: CurrentOrgId,
+    user: Annotated[Any, Depends(require_permission(P.TIMEOFF_UPDATE))],
+):
+    service = TimeOffAdminService(db, org_id)
+    off_type = service.restore_type(service.get_type(type_id), actor=user)
+    AuditService(db).log(
+        action="timeoff_type.restore",
+        user=user,
+        entity_type="TimeOffType",
+        entity_id=str(type_id),
+        new_values={"code": off_type.code},
+        ip_address=request.client.host if request.client else None,
+    )
+    db.commit()
+    return Envelope(
+        data=TimeOffTypeRead.model_validate(off_type),
+        message=f"Leave type {off_type.code} restored.",
+    )
+
+
+@router.post(
+    "/types/{type_id}/active",
+    response_model=Envelope[TimeOffTypeRead],
+    summary="Activate or deactivate a time off type",
+    description=(
+        "Deactivating stops the type being available for new requests while "
+        "every existing request and balance stays exactly as it is - always "
+        "available, unlike archiving."
+    ),
+)
+def set_time_off_type_active(
+    type_id: uuid.UUID,
+    payload: SetActiveRequest,
+    request: Request,
+    db: DbSession,
+    org_id: CurrentOrgId,
+    user: Annotated[Any, Depends(require_permission(P.TIMEOFF_UPDATE))],
+):
+    service = TimeOffAdminService(db, org_id)
+    off_type = service.set_type_active(service.get_type(type_id), payload.is_active)
+    AuditService(db).log(
+        action="timeoff_type.active_set",
+        user=user,
+        entity_type="TimeOffType",
+        entity_id=str(type_id),
+        new_values={"code": off_type.code, "active": off_type.active},
+        ip_address=request.client.host if request.client else None,
+    )
+    db.commit()
+    verb = "activated" if payload.is_active else "deactivated"
+    return Envelope(
+        data=TimeOffTypeRead.model_validate(off_type),
+        message=f"Leave type {off_type.code} {verb}.",
+    )
 
 
 # --------------------------------------------------------------------------
@@ -327,14 +412,26 @@ def update_allocation(
     )
 
 
-@router.delete(
-    "/allocations/{allocation_id}",
-    response_model=Envelope[dict],
-    summary="Delete an allocation",
-    description="Refused once leave has been taken against it.",
-    responses={409: {"description": "Allocation has been drawn down"}},
+# ---------------------------------------------------------------------------
+# Allocation lifecycle - no DELETE. An employee's approved-leave history must
+# never point at a balance that vanished, so an allocation is cancelled
+# (reversibly) rather than removed.
+# ---------------------------------------------------------------------------
+
+
+@router.post(
+    "/allocations/{allocation_id}/cancel",
+    response_model=Envelope[TimeOffAllocationRead],
+    summary="Cancel an allocation (reversible)",
+    description=(
+        "Withdraws an unused balance by marking it CANCELLED; the record "
+        "stays. Refused once leave has been taken against it or while open "
+        "requests are linked - reduce the allocated amount instead, which "
+        "keeps what was already taken valid."
+    ),
+    responses={409: {"description": "Allocation has been drawn down or is in use"}},
 )
-def delete_allocation(
+def cancel_allocation(
     allocation_id: uuid.UUID,
     request: Request,
     db: DbSession,
@@ -342,20 +439,55 @@ def delete_allocation(
     user: Annotated[Any, Depends(require_permission(P.TIMEOFF_DELETE))],
 ):
     service = TimeOffAdminService(db, org_id)
-    allocation = service.get_allocation(allocation_id)
-    snapshot = {
-        "employee_id": str(allocation.employee_id),
-        "allocated_amount": str(allocation.allocated_amount),
-    }
-    service.delete_allocation(allocation)
-
+    allocation = service.cancel_allocation(service.get_allocation(allocation_id))
     AuditService(db).log(
-        action="timeoff_allocation.delete",
+        action="timeoff_allocation.cancel",
         user=user,
         entity_type="TimeOffAllocation",
         entity_id=str(allocation_id),
-        old_values=snapshot,
+        new_values={
+            "employee_id": str(allocation.employee_id),
+            "allocated_amount": str(allocation.allocated_amount),
+            "status": allocation.status,
+        },
         ip_address=request.client.host if request.client else None,
     )
     db.commit()
-    return Envelope(data={"deleted": True}, message="Allocation deleted.")
+    return Envelope(
+        data=TimeOffAllocationRead.model_validate(allocation),
+        message="Allocation cancelled.",
+    )
+
+
+@router.post(
+    "/allocations/{allocation_id}/reinstate",
+    response_model=Envelope[TimeOffAllocationRead],
+    summary="Reinstate a cancelled allocation",
+    description="Returns the allocation to CONFIRMED, restoring the balance.",
+    responses={409: {"description": "Allocation is not cancelled"}},
+)
+def reinstate_allocation(
+    allocation_id: uuid.UUID,
+    request: Request,
+    db: DbSession,
+    org_id: CurrentOrgId,
+    user: Annotated[Any, Depends(require_permission(P.TIMEOFF_UPDATE))],
+):
+    service = TimeOffAdminService(db, org_id)
+    allocation = service.reinstate_allocation(service.get_allocation(allocation_id))
+    AuditService(db).log(
+        action="timeoff_allocation.reinstate",
+        user=user,
+        entity_type="TimeOffAllocation",
+        entity_id=str(allocation_id),
+        new_values={
+            "employee_id": str(allocation.employee_id),
+            "status": allocation.status,
+        },
+        ip_address=request.client.host if request.client else None,
+    )
+    db.commit()
+    return Envelope(
+        data=TimeOffAllocationRead.model_validate(allocation),
+        message="Allocation reinstated.",
+    )

@@ -44,8 +44,9 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 const ROLE_LABEL: Record<string, string> = {
-  HR_MANAGER: "HR Manager",
+  ADMIN: "Admin",
   HR_PAYROLL_MANAGER: "HR Payroll Manager",
+  HR_MANAGER: "HR Manager",
   HR_PAYROLL_USER: "HR Payroll User",
 };
 

@@ -18,9 +18,11 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.core.tenancy import scoped
+from app.models.auth import User
 from app.models.enums import ContractStatus
 from app.models.hr import Contract, Employee
 from app.models.payroll import Payslip, SalaryStructure
+from app.services.archive_service import ArchiveService
 
 
 class ContractService:
@@ -44,8 +46,10 @@ class ContractService:
         employee_id: uuid.UUID | None = None,
         status: str | None = None,
         active_on: date | None = None,
+        archived: bool = False,
     ) -> tuple[list[Contract], int]:
         stmt = scoped(select(Contract), Contract, self.organization_id)
+        stmt = stmt.where(Contract.is_archived.is_(archived))
         if employee_id:
             stmt = stmt.where(Contract.employee_id == employee_id)
         if status:
@@ -103,12 +107,65 @@ class ContractService:
         self.db.flush()
         return contract
 
-    def delete(self, contract: Contract) -> None:
-        """Contracts referenced by a payslip are payroll history and stay put.
+    # -- lifecycle: archive and status transitions, never delete -----------
+    #
+    # A contract is the legal basis for everything an employee was paid, and
+    # Payslip.contract_id is ON DELETE RESTRICT precisely so history cannot
+    # be unmade. These transitions replace deletion entirely.
 
-        Payslip.contract_id is ON DELETE RESTRICT, so this would fail at the
-        database anyway; catching it here returns a useful message instead of
-        an integrity error.
+    def archive(
+        self, contract: Contract, *, actor: User | None = None, reason: str | None = None
+    ) -> Contract:
+        """Removes a contract from the active list, reversibly.
+
+        An ACTIVE contract cannot be archived: it is the one currently
+        driving payroll, so ending it is a deliberate act (terminate()).
+        Any other status - DRAFT, EXPIRED, TERMINATED, CANCELLED - may be
+        archived, and payslips referencing it keep resolving.
+        """
+        if contract.status == str(ContractStatus.ACTIVE):
+            raise ConflictError(
+                "An active contract cannot be archived. Terminate or cancel it "
+                "first, then archive.",
+                code="CONTRACT_IS_ACTIVE",
+            )
+        return ArchiveService(self.db).archive(contract, actor=actor, reason=reason)
+
+    def restore(self, contract: Contract, *, actor: User | None = None) -> Contract:
+        return ArchiveService(self.db).restore(contract, actor=actor)
+
+    def terminate(
+        self, contract: Contract, *, end_date: date | None = None, reason: str | None = None
+    ) -> Contract:
+        """Ends a contract early. Payslips already issued under it are kept."""
+        if contract.status in (
+            str(ContractStatus.TERMINATED),
+            str(ContractStatus.CANCELLED),
+        ):
+            raise ConflictError(
+                f"This contract is already {contract.status.lower()}.",
+                code="CONTRACT_ALREADY_CLOSED",
+            )
+        effective = end_date or date.today()
+        if effective < contract.start_date:
+            raise ValidationError(
+                "A contract cannot end before it starts.",
+                details={"start_date": str(contract.start_date)},
+            )
+        contract.status = str(ContractStatus.TERMINATED)
+        contract.end_date = effective
+        if reason:
+            contract.terms = f"{contract.terms or ''}\n\nTerminated: {reason}".strip()
+        self.db.flush()
+        return contract
+
+    def cancel(self, contract: Contract, *, reason: str | None = None) -> Contract:
+        """Voids a contract that never took effect.
+
+        Distinct from terminate(): cancelling says this contract should never
+        have applied at all, so it is refused once payroll has been run
+        against it - that history would then be describing a contract the
+        system claims never existed.
         """
         used = self.db.execute(
             select(func.count())
@@ -117,12 +174,55 @@ class ContractService:
         ).scalar_one()
         if used:
             raise ConflictError(
-                "Contract is referenced by payroll history and cannot be deleted. "
-                "Set its status to TERMINATED or EXPIRED instead.",
+                "This contract has payroll history and cannot be cancelled. "
+                "Terminate it instead, which keeps that history intact.",
                 code="CONTRACT_HAS_PAYROLL_HISTORY",
             )
-        self.db.delete(contract)
+        if contract.status == str(ContractStatus.CANCELLED):
+            raise ConflictError(
+                "This contract is already cancelled.", code="CONTRACT_ALREADY_CLOSED"
+            )
+        contract.status = str(ContractStatus.CANCELLED)
+        if reason:
+            contract.terms = f"{contract.terms or ''}\n\nCancelled: {reason}".strip()
         self.db.flush()
+        return contract
+
+    def activate(self, contract: Contract) -> Contract:
+        """Promotes a DRAFT contract to ACTIVE, enforcing the no-overlap rule."""
+        if contract.status == str(ContractStatus.ACTIVE):
+            raise ConflictError(
+                "This contract is already active.", code="CONTRACT_ALREADY_ACTIVE"
+            )
+        contract.status = str(ContractStatus.ACTIVE)
+        self._assert_no_active_overlap(contract)
+        self.db.flush()
+        return contract
+
+    def duplicate(self, contract: Contract) -> Contract:
+        """Creates a DRAFT copy of a contract - the basis for a renewal or a
+        similar hire, without retyping every term."""
+        clone = Contract(
+            organization_id=self.organization_id,
+            employee_id=contract.employee_id,
+            contract_number=self._next_number(),
+            start_date=contract.start_date,
+            end_date=contract.end_date,
+            wage=contract.wage,
+            wage_type=contract.wage_type,
+            department=contract.department,
+            job_position=contract.job_position,
+            employment_type=contract.employment_type,
+            salary_structure_id=contract.salary_structure_id,
+            working_schedule_id=contract.working_schedule_id,
+            # Always a draft: a copy must never silently become a second
+            # ACTIVE contract overlapping the one it was copied from.
+            status=str(ContractStatus.DRAFT),
+            terms=contract.terms,
+        )
+        self.db.add(clone)
+        self.db.flush()
+        return clone
 
     # -- internals -----------------------------------------------------------
 

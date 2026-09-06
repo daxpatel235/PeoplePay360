@@ -21,8 +21,10 @@ from sqlalchemy.orm import Session
 from app.core.database import utcnow
 from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.core.tenancy import scoped
+from app.models.auth import User
 from app.models.enums import AllocationStatus, TimeOffStatus
 from app.models.hr import Employee, TimeOffAllocation, TimeOffRequest, TimeOffType
+from app.services.archive_service import ArchiveService
 
 
 class TimeOffAdminService:
@@ -38,8 +40,11 @@ class TimeOffAdminService:
             raise NotFoundError("Time off type not found.")
         return off_type
 
-    def list_types(self, *, active_only: bool = False) -> list[TimeOffType]:
+    def list_types(
+        self, *, active_only: bool = False, archived: bool = False
+    ) -> list[TimeOffType]:
         stmt = scoped(select(TimeOffType), TimeOffType, self.organization_id)
+        stmt = stmt.where(TimeOffType.is_archived.is_(archived))
         if active_only:
             stmt = stmt.where(TimeOffType.active.is_(True))
         return list(self.db.execute(stmt.order_by(TimeOffType.name)).scalars().all())
@@ -62,12 +67,15 @@ class TimeOffAdminService:
         self.db.flush()
         return off_type
 
-    def delete_type(self, off_type: TimeOffType) -> None:
-        """Refused once the type has been used.
+    def archive_type(
+        self, off_type: TimeOffType, *, actor: User | None = None, reason: str | None = None
+    ) -> TimeOffType:
+        """Removes a leave type from the workspace, reversibly.
 
-        TimeOffRequest.time_off_type_id is ON DELETE RESTRICT, so deleting a
-        used type would fail at the database; this returns an actionable
-        message and points at deactivation instead.
+        Refused once the type has requests against it:
+        TimeOffRequest.time_off_type_id is ON DELETE RESTRICT and an
+        employee's leave history must keep naming the type it was taken
+        under. Deactivate instead to stop it being requested going forward.
         """
         used = self.db.execute(
             select(func.count())
@@ -76,12 +84,25 @@ class TimeOffAdminService:
         ).scalar_one()
         if used:
             raise ConflictError(
-                "Time off type has requests against it and cannot be deleted. "
-                "Deactivate it instead.",
+                f"This leave type has {used} request(s) against it, so it "
+                f"cannot be archived - that history must keep naming it. "
+                f"Deactivate it instead to stop new requests.",
                 code="TIMEOFF_TYPE_IN_USE",
+                details={"requests": used},
             )
-        self.db.delete(off_type)
+        return ArchiveService(self.db).archive(off_type, actor=actor, reason=reason)
+
+    def restore_type(
+        self, off_type: TimeOffType, *, actor: User | None = None
+    ) -> TimeOffType:
+        return ArchiveService(self.db).restore(off_type, actor=actor)
+
+    def set_type_active(self, off_type: TimeOffType, active: bool) -> TimeOffType:
+        """Stops (or resumes) a leave type being available for new requests,
+        leaving every existing request and balance exactly as it is."""
+        off_type.active = active
         self.db.flush()
+        return off_type
 
     # -- allocations ---------------------------------------------------------
 
@@ -185,13 +206,23 @@ class TimeOffAdminService:
         self.db.flush()
         return allocation
 
-    def delete_allocation(self, allocation: TimeOffAllocation) -> None:
-        """Refused once leave has been drawn from it, so an employee's
-        approved-leave history can never point at a balance that vanished."""
+    def cancel_allocation(self, allocation: TimeOffAllocation) -> TimeOffAllocation:
+        """Withdraws an unused allocation by setting it CANCELLED.
+
+        The row stays: an employee's approved-leave history must never point
+        at a balance that vanished. Refused once leave has been drawn from
+        it or while open requests are linked - reduce the allocated amount
+        instead, which keeps what was already taken intact.
+        """
+        if allocation.status == str(AllocationStatus.CANCELLED):
+            raise ConflictError(
+                "This allocation is already cancelled.", code="ALLOCATION_CANCELLED"
+            )
         if Decimal(allocation.taken_amount) > 0:
             raise ConflictError(
-                "Leave has already been taken against this allocation; it cannot "
-                "be deleted. Cancel it instead.",
+                f"{allocation.taken_amount} day(s) have already been taken against "
+                f"this allocation, so it cannot be cancelled. Reduce the allocated "
+                f"amount instead - what was already taken stays valid.",
                 code="ALLOCATION_IN_USE",
             )
         linked = self.db.execute(
@@ -205,8 +236,20 @@ class TimeOffAdminService:
                 "Open or approved requests are linked to this allocation.",
                 code="ALLOCATION_IN_USE",
             )
-        self.db.delete(allocation)
+        allocation.status = str(AllocationStatus.CANCELLED)
         self.db.flush()
+        return allocation
+
+    def reinstate_allocation(self, allocation: TimeOffAllocation) -> TimeOffAllocation:
+        """Returns a cancelled allocation to CONFIRMED, restoring the balance."""
+        if allocation.status != str(AllocationStatus.CANCELLED):
+            raise ConflictError(
+                "Only a cancelled allocation can be reinstated.",
+                code="ALLOCATION_NOT_CANCELLED",
+            )
+        allocation.status = str(AllocationStatus.CONFIRMED)
+        self.db.flush()
+        return allocation
 
     # -- internals -----------------------------------------------------------
 

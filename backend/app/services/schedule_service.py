@@ -14,7 +14,9 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.core.tenancy import scoped
+from app.models.auth import User
 from app.models.hr import Contract, Employee, WorkingSchedule, WorkingScheduleDay
+from app.services.archive_service import ArchiveService
 
 
 def day_duration_hours(
@@ -76,13 +78,22 @@ class WorkingScheduleService:
             raise NotFoundError("Working schedule not found.")
         return schedule
 
-    def list(self, *, active_only: bool = True) -> list[WorkingSchedule]:
+    def list(
+        self, *, active_only: bool = True, archived: bool = False
+    ) -> list[WorkingSchedule]:
         """Every working schedule in the organization - the source for any
         "assign a schedule" dropdown. Client-facing, so organization_id must
-        be set (see __init__)."""
+        be set (see __init__).
+
+        `active_only` and `archived` are different axes: `active` is whether
+        a schedule is offered for new assignments, `archived` is whether it
+        appears in the workspace at all. The Archived tab passes
+        archived=True with active_only=False.
+        """
         if self.organization_id is None:
             raise ValueError("list() requires organization_id to be set.")
         stmt = scoped(select(WorkingSchedule), WorkingSchedule, self.organization_id)
+        stmt = stmt.where(WorkingSchedule.is_archived.is_(archived))
         if active_only:
             stmt = stmt.where(WorkingSchedule.active.is_(True))
         return list(self.db.execute(stmt.order_by(WorkingSchedule.name)).scalars().all())
@@ -134,12 +145,20 @@ class WorkingScheduleService:
         self.db.flush()
         return schedule
 
-    def delete(self, schedule: WorkingSchedule) -> None:
+    # -- lifecycle: archive, never delete ----------------------------------
+
+    def archive(
+        self,
+        schedule: WorkingSchedule,
+        *,
+        actor: User | None = None,
+        reason: str | None = None,
+    ) -> WorkingSchedule:
         """Refused while employees or contracts still point at the schedule.
 
-        Both FKs are ON DELETE SET NULL, so deleting would silently strip the
-        schedule from those records and change how their attendance and
-        payroll are measured.
+        Both FKs are ON DELETE SET NULL, so removing the schedule from under
+        them would silently change how their attendance and payroll are
+        measured. Reassign those records first, then archive.
         """
         self._require_org()
         employees = self.db.execute(
@@ -156,13 +175,62 @@ class WorkingScheduleService:
         if employees or contracts:
             raise ConflictError(
                 f"Schedule is assigned to {employees} employee(s) and "
-                f"{contracts} contract(s) and cannot be deleted. Deactivate it instead.",
+                f"{contracts} contract(s), so it cannot be archived. Move them "
+                f"to another schedule first, or just deactivate this one to "
+                f"stop it being offered for new assignments.",
                 code="SCHEDULE_IN_USE",
                 details={"employees": employees, "contracts": contracts},
             )
 
-        self.db.delete(schedule)
+        return ArchiveService(self.db).archive(schedule, actor=actor, reason=reason)
+
+    def restore(
+        self, schedule: WorkingSchedule, *, actor: User | None = None
+    ) -> WorkingSchedule:
+        return ArchiveService(self.db).restore(schedule, actor=actor)
+
+    def set_active(self, schedule: WorkingSchedule, active: bool) -> WorkingSchedule:
+        """Deactivating stops a schedule being offered for NEW assignments
+        while leaving everyone already on it exactly where they are - the
+        gentler alternative to archiving, and always available."""
+        schedule.active = active
         self.db.flush()
+        return schedule
+
+    def duplicate(self, schedule: WorkingSchedule, *, code: str, name: str) -> WorkingSchedule:
+        """Copies a schedule and all seven of its day rows.
+
+        Building a variant (a 4-day week, a later start) from an existing
+        pattern is far more common than defining one from scratch.
+        """
+        self._require_org()
+        if self._code_taken(code):
+            raise ConflictError(f"Schedule code {code} is already in use.")
+
+        clone = WorkingSchedule(
+            organization_id=self.organization_id,
+            code=code,
+            name=name,
+            schedule_type=schedule.schedule_type,
+            timezone=schedule.timezone,
+            active=True,
+            description=schedule.description,
+        )
+        for day in schedule.days:
+            clone.days.append(
+                WorkingScheduleDay(
+                    weekday=day.weekday,
+                    is_working_day=day.is_working_day,
+                    start_time=day.start_time,
+                    end_time=day.end_time,
+                    break_minutes=day.break_minutes,
+                )
+            )
+        self.db.add(clone)
+        self.db.flush()
+        self.refresh_weekly_hours(clone)
+        self.db.flush()
+        return clone
 
     def _require_org(self) -> None:
         if self.organization_id is None:

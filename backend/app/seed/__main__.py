@@ -13,7 +13,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import SessionLocal, utcnow
-from app.core.permissions import PERMISSION_DESCRIPTIONS, ROLE_PERMISSIONS, ALL_PERMISSIONS
+from app.core.permissions import (
+    ALL_PERMISSIONS,
+    PERMISSION_DESCRIPTIONS,
+    ROLE_DESCRIPTIONS,
+    ROLE_PERMISSIONS,
+)
 from app.core.security import hash_password
 from app.models.auth import Organization, Permission, Role, User
 from app.models.enums import (
@@ -41,7 +46,12 @@ from app.models.hr import (
     WorkingSchedule,
     WorkingScheduleDay,
 )
+from app.models.documents import EmployeeDocument
+from app.models.notifications import Notification
+from app.models.onboarding import OnboardingTask
+from app.models.organization import Department, Designation, Location
 from app.models.payroll import Payrun, SalaryRule, SalaryStructure
+from app.models.recruitment import Candidate, RecruitmentJob
 from app.services.audit_service import AuditService
 from app.services.mail_service import MailService, time_off_decision_mail
 from app.services.payrun_service import PayrunService
@@ -179,20 +189,48 @@ def seed_permissions_and_roles(db: Session) -> dict[str, Role]:
         role, _ = get_or_create(
             db,
             Role,
-            defaults={"description": f"{role_name} role"},
+            defaults={
+                "description": ROLE_DESCRIPTIONS.get(role_name, f"{role_name} role")
+            },
             name=str(role_name),
         )
+        # Re-synced on every seed run, not just on creation: the role
+        # catalogue is code-owned, so a matrix change in permissions.py must
+        # reach an already-seeded database without a manual reset.
+        role.description = ROLE_DESCRIPTIONS.get(role_name, role.description)
         role.permissions = [perms[c] for c in sorted(codes)]
         roles[str(role_name)] = role
     db.flush()
+
+    # The permission catalogue is code-owned in both directions: a code
+    # removed from permissions.py must also leave the table, or it lingers
+    # as an orphan row that no role grants and nothing can ever satisfy.
+    stale = (
+        db.execute(select(Permission).where(Permission.code.notin_(ALL_PERMISSIONS)))
+        .scalars()
+        .all()
+    )
+    for perm in stale:
+        perm.roles.clear()
+        db.delete(perm)
+    if stale:
+        db.flush()
     return roles
 
 
 DEMO_USERS = [
-    # HR_MANAGER is the sole top authority (former Admin's powers folded in).
-    ("hr.manager@peoplepay360.com", "Aarav Kapoor", RoleName.HR_MANAGER),
+    # One login per role, so the whole model can be demonstrated by signing
+    # in as each in turn: Admin sees everything, HR Manager sees the people
+    # side, Payroll Manager sees the money side, User sees only
+    # their own workspace.
+    ("admin@peoplepay360.com", "Aarav Kapoor", RoleName.ADMIN),
+    ("hr.manager@peoplepay360.com", "Meera Raghavan", RoleName.HR_MANAGER),
     ("payroll.manager@peoplepay360.com", "Divya Nair", RoleName.HR_PAYROLL_MANAGER),
-    ("payroll.user@peoplepay360.com", "Rahul Patel", RoleName.HR_PAYROLL_USER),
+    ("user@peoplepay360.com", "Rahul Patel", RoleName.USER),
+    # Linked to employees[1] (Priya Shah) further down, so the account name
+    # has to match - it read "Rahul Patel", the same as the account above,
+    # which made the header greet this user by the wrong person's name.
+    ("payroll.user@peoplepay360.com", "Priya Shah", RoleName.USER),
 ]
 DEMO_PASSWORD = "Password123!"
 
@@ -211,19 +249,37 @@ def seed_users(db: Session, org: Organization, roles: dict[str, Role]) -> dict[s
             },
             email=email,
         )
-        if created or not user.roles:
-            user.roles = [roles[str(role_name)]]
+        # Always re-synced, not only on creation: the role model is
+        # code-owned, so re-running the seed after a matrix change must
+        # correct an existing demo database rather than leave it on the
+        # roles it was first created with.
+        user.roles = [roles[str(role_name)]]
         users[email] = user
     db.flush()
 
-    # HR Payroll User reports to HR Payroll Manager - the hierarchy
-    # UserManagementService enforces (a Payroll Manager manages only their
-    # own assigned Payroll Users; HR Manager manages Payroll Managers only).
-    manager = users.get("payroll.manager@peoplepay360.com")
-    payroll_user = users.get("payroll.user@peoplepay360.com")
-    if manager is not None and payroll_user is not None:
-        payroll_user.managed_by_id = manager.id
-        db.flush()
+    # The demo Users report to the HR Manager.
+    #
+    # They used to report to the HR Payroll Manager, which contradicted the
+    # role split: leave approval is people-side, so TIMEOFF_APPROVE belongs to
+    # the HR Manager and the Payroll Manager gets a 403 on the approvals queue.
+    # With the old assignment their requests were routed to a manager who
+    # could not act on them.
+    manager = users.get("hr.manager@peoplepay360.com")
+    for u_email in ("user@peoplepay360.com", "payroll.user@peoplepay360.com"):
+        std_user = users.get(u_email)
+        if manager is not None and std_user is not None:
+            std_user.managed_by_id = manager.id
+
+    # Peer managers and Admin report to nobody inside this app.
+    for email in (
+        "admin@peoplepay360.com",
+        "hr.manager@peoplepay360.com",
+        "payroll.manager@peoplepay360.com",
+    ):
+        account = users.get(email)
+        if account is not None:
+            account.managed_by_id = None
+    db.flush()
 
     return users
 
@@ -496,10 +552,18 @@ def seed_employees(
     # real contract, attendance and payslip data to show - index 0 has
     # both a historical and current contract seeded (see
     # _seed_contracts_for) and clean bank details.
+    # Link demo employee accounts without unique constraint conflict
+    for emp in employees:
+        emp.user_id = None
+    db.flush()
+
+    user_account = users.get("user@peoplepay360.com")
+    if user_account is not None and len(employees) > 0:
+        employees[0].user_id = user_account.id
+
     payroll_user_account = users.get("payroll.user@peoplepay360.com")
-    if payroll_user_account is not None and employees:
-        self_service_employee = employees[0]
-        self_service_employee.user_id = payroll_user_account.id
+    if payroll_user_account is not None and len(employees) > 1:
+        employees[1].user_id = payroll_user_account.id
 
     db.flush()
     return employees
@@ -784,9 +848,13 @@ def _seed_leave_requests(
         if ss_allocation is not None:
             ss_allocation.taken_amount = Decimal(ss_allocation.taken_amount) + Decimal("1")
 
-        payroll_manager = users.get("payroll.manager@peoplepay360.com")
+        # Leave decisions are the HR Manager's call under the role split -
+        # the Payroll Manager has no timeoff:approve - so the seeded
+        # decision mail must come from the HR Manager to stay consistent
+        # with what the app would actually produce.
+        hr_manager = users.get("hr.manager@peoplepay360.com")
         payroll_user_account = users.get("payroll.user@peoplepay360.com")
-        if payroll_manager is not None and payroll_user_account is not None:
+        if hr_manager is not None and payroll_user_account is not None:
             db.flush()  # decided_request.id needed for the mail's back-reference
             subject, body = time_off_decision_mail(
                 employee_full_name=self_service_emp.full_name,
@@ -794,12 +862,12 @@ def _seed_leave_requests(
                 start_date=ss_decided_start.isoformat(),
                 end_date=ss_decided_start.isoformat(),
                 approved=True,
-                decided_by_name=payroll_manager.full_name,
+                decided_by_name=hr_manager.full_name,
                 rejection_reason=None,
             )
             MailService(db, org.id).send(
                 recipient_user_id=payroll_user_account.id,
-                sender_name=payroll_manager.full_name,
+                sender_name=hr_manager.full_name,
                 category="TIME_OFF_DECISION",
                 subject=subject,
                 body=body,
@@ -946,12 +1014,189 @@ def seed_payroll_history(
 # --------------------------------------------------------------------------
 
 
+def seed_organization_entities(db: Session, org: Organization) -> None:
+    departments = [
+        ("Engineering", "ENG", "Core platform and software development", "Rahul Patel"),
+        ("Product", "PROD", "Product management, UI/UX design and research", "Priya Shah"),
+        ("Sales", "SALES", "Enterprise client acquisition and partnerships", "Amit Mehta"),
+        ("Finance", "FIN", "Financial planning, accounting and compliance", "Neha Desai"),
+        ("HR", "HR", "People operations, talent acquisition and culture", "Vikram Singh"),
+        ("Operations", "OPS", "Supply chain, workplace facilities and IT support", "Ananya Iyer"),
+    ]
+    for name, code, desc, mgr in departments:
+        dept, _ = get_or_create(
+            db,
+            Department,
+            defaults={"code": code, "description": desc, "manager_name": mgr, "is_active": True},
+            name=name,
+            organization_id=org.id,
+        )
+
+    designations = [
+        ("Senior Full Stack Engineer", "Engineering", "Senior", "Leads architecture and core systems"),
+        ("Frontend Architect", "Engineering", "Lead", "Directs web performance and UI design system"),
+        ("Backend Engineer II", "Engineering", "Mid-Level", "API microservices and database engines"),
+        ("Product Manager", "Product", "Senior", "Owns product roadmap and user stories"),
+        ("UI/UX Designer", "Product", "Mid-Level", "Designs user journeys and high-fidelity prototypes"),
+        ("Enterprise Account Executive", "Sales", "Senior", "Drives B2B revenue and client contracts"),
+        ("Senior Accountant", "Finance", "Senior", "Tax compliance, general ledger, audits"),
+        ("Talent Acquisition Lead", "HR", "Lead", "Hiring pipelines, interviews and onboarding"),
+        ("HR Business Partner", "HR", "Senior", "Employee relations and talent development"),
+        ("Operations Analyst", "Operations", "Mid-Level", "Business process optimization"),
+    ]
+    for title, dept, level, desc in designations:
+        get_or_create(
+            db,
+            Designation,
+            defaults={"department": dept, "level": level, "description": desc, "is_active": True},
+            title=title,
+            organization_id=org.id,
+        )
+
+    locations = [
+        ("Bengaluru Headquarters", "100 Feet Rd, Indiranagar", "Bengaluru", "Karnataka", "India", "560038", True),
+        ("Mumbai Financial Hub", "Bandra Kurla Complex", "Mumbai", "Maharashtra", "India", "400051", False),
+        ("Delhi Branch", "Connaught Place", "New Delhi", "Delhi", "India", "110001", False),
+    ]
+    for name, addr, city, state, country, pin, is_hq in locations:
+        get_or_create(
+            db,
+            Location,
+            defaults={"address": addr, "city": city, "state": state, "country": country, "postal_code": pin, "is_headquarters": is_hq},
+            name=name,
+            organization_id=org.id,
+        )
+    db.flush()
+
+
+def seed_recruitment_and_onboarding(db: Session, org: Organization, employees: list[Employee]) -> None:
+    jobs = [
+        ("Senior React & Next.js Engineer", "Engineering", 2, "FULL_TIME", "Bengaluru HQ", "OPEN", "Build modern ERP web interfaces with React and TypeScript.", "5+ years React, Next.js, Tailwind, state management."),
+        ("Lead Payroll Specialist", "Finance", 1, "FULL_TIME", "Bengaluru HQ", "OPEN", "Oversee statutory deductions, salary structures, tax filings.", "Comprehensive understanding of Indian payroll laws, PF, ESI, TDS."),
+        ("Technical Recruiter", "HR", 1, "FULL_TIME", "Bengaluru HQ", "OPEN", "Source high-caliber engineering talent across India.", "3+ years technical recruiting experience."),
+    ]
+    created_jobs = []
+    for title, dept, openings, emp_type, loc, st, desc, reqs in jobs:
+        job, _ = get_or_create(
+            db,
+            RecruitmentJob,
+            defaults={
+                "department": dept,
+                "openings": openings,
+                "employment_type": emp_type,
+                "location": loc,
+                "status": st,
+                "description": desc,
+                "requirements": reqs,
+            },
+            title=title,
+            organization_id=org.id,
+        )
+        created_jobs.append(job)
+
+    if created_jobs:
+        candidates = [
+            (created_jobs[0].id, "Karthik Sundaram", "karthik.s@gmail.com", "+91 9876543210", "INTERVIEW", 6, 5, "Strong architecture experience with design systems."),
+            (created_jobs[0].id, "Aishwarya Rao", "aishwarya.rao@outlook.com", "+91 9845123456", "SCREENING", 4, 4, "Impressive portfolio with Next.js and Tailwind."),
+            (created_jobs[1].id, "Manoj Sharma", "manoj.sharma@yahoo.com", "+91 9811223344", "OFFER", 8, 5, "Former payroll lead at a top fintech firm."),
+            (created_jobs[2].id, "Sunita Reddy", "sunita.reddy@gmail.com", "+91 9723456789", "APPLIED", 3, 3, "Experience recruiting in SaaS startups."),
+        ]
+        for j_id, name, email, phone, status_str, exp, rating, notes in candidates:
+            get_or_create(
+                db,
+                Candidate,
+                defaults={
+                    "job_id": j_id,
+                    "phone": phone,
+                    "status": status_str,
+                    "experience_years": exp,
+                    "rating": rating,
+                    "notes": notes,
+                },
+                email=email,
+                full_name=name,
+                organization_id=org.id,
+            )
+
+    # Onboarding tasks for the first 3 employees
+    for emp in employees[:3]:
+        tasks = [
+            ("Verify Government Identification & PAN Card", "DOCUMENTATION", "HR Operations", True),
+            ("Setup Workstation, VPN & Development Environment", "IT", "IT Support", True),
+            ("Company Culture & Workplace Policy Briefing", "HR", "Meera Raghavan", False),
+            ("Team Introduction & Sprint Planning Orientation", "TRAINING", "Rahul Patel", False),
+        ]
+        for title, cat, assigned, completed in tasks:
+            get_or_create(
+                db,
+                OnboardingTask,
+                defaults={
+                    "category": cat,
+                    "assigned_to": assigned,
+                    "is_completed": completed,
+                    "completed_at": utcnow() if completed else None,
+                    "notes": "Standard onboarding milestone.",
+                },
+                title=title,
+                employee_id=emp.id,
+                organization_id=org.id,
+            )
+    db.flush()
+
+
+def seed_documents_and_notifications(db: Session, org: Organization, employees: list[Employee], users: dict[str, User]) -> None:
+    if employees:
+        emp = employees[0]
+        docs = [
+            ("ID_PROOF", "Aadhaar_Card_Verified.pdf", "/docs/aadhaar.pdf", 512000, "VERIFIED"),
+            ("CONTRACT", "Employment_Agreement_Signed.pdf", "/docs/contract.pdf", 1048576, "VERIFIED"),
+            ("TAX_FORM", "Form_12BB_Investment_Declaration.pdf", "/docs/form12bb.pdf", 256000, "VERIFIED"),
+        ]
+        for doc_type, name, url, size_b, st in docs:
+            get_or_create(
+                db,
+                EmployeeDocument,
+                defaults={
+                    "file_url": url,
+                    "file_size_bytes": size_b,
+                    "status": st,
+                    "notes": "Verified by HR Operations during onboarding.",
+                },
+                document_name=name,
+                document_type=doc_type,
+                employee_id=emp.id,
+                organization_id=org.id,
+            )
+
+    # Notifications for demo users
+    user_target = users.get("user@peoplepay360.com") or users.get("payroll.user@peoplepay360.com")
+    if user_target:
+        notifications = [
+            ("Payslip Available", "Your payslip for the recent pay cycle has been generated and is ready for download.", "PAYROLL", "/user/payroll/payslips"),
+            ("Time Off Approved", "Your leave request for Casual Leave has been approved by your manager.", "LEAVE", "/user/leave/requests"),
+            ("Quarterly Company All-Hands", "Join the executive team this Friday at 4 PM for the Q3 town hall.", "ALERT", "/user/dashboard"),
+        ]
+        for title, msg, n_type, link in notifications:
+            get_or_create(
+                db,
+                Notification,
+                defaults={"message": msg, "notification_type": n_type, "link_url": link, "is_read": False},
+                title=title,
+                user_id=user_target.id,
+                organization_id=org.id,
+            )
+    db.flush()
+
+
 def run() -> None:
     db = SessionLocal()
     try:
         print("Seeding PeoplePay360...")
         org = seed_organization(db)
         print(f"  organization: {org.name} ({org.slug})")
+
+        seed_organization_entities(db, org)
+        print("  organization entities: departments, designations, locations")
 
         roles = seed_permissions_and_roles(db)
         print(f"  roles/permissions: {len(roles)} roles")
@@ -973,6 +1218,12 @@ def run() -> None:
 
         seed_attendance_and_leave(db, org, employees, off_types, users)
         print("  attendance, allocations and leave requests seeded")
+
+        seed_recruitment_and_onboarding(db, org, employees)
+        print("  recruitment jobs, candidates and onboarding tasks seeded")
+
+        seed_documents_and_notifications(db, org, employees, users)
+        print("  employee documents and user notifications seeded")
 
         payruns = seed_payroll_history(db, org, structure, users)
         if payruns:

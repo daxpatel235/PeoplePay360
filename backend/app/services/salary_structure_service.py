@@ -5,8 +5,8 @@ structure's active rules in `sequence` order and evaluates whatever it
 finds, so editing a rule here genuinely changes future payslips.
 
 Two protections matter:
-- a structure used by a *finalized* payrun must not be deleted; its payslips
-  already carry immutable snapshots, but the structure is still referenced;
+- a structure used by a payrun is never destroyed - it can only be archived
+  once nothing references it, and deactivated at any time (see archive());
 - FORMULA and PERCENTAGE rules are validated on save, so a typo surfaces at
   configuration time rather than halfway through computing a pay run.
 """
@@ -27,8 +27,10 @@ from app.core.exceptions import (
 )
 from app.core.tenancy import scoped
 from app.engines.formula import validate_formula
+from app.models.auth import User
 from app.models.enums import ComputationType
 from app.models.payroll import Payrun, SalaryRule, SalaryStructure
+from app.services.archive_service import ArchiveService
 
 
 class SalaryStructureService:
@@ -45,9 +47,15 @@ class SalaryStructureService:
         return structure
 
     def list(
-        self, *, page: int = 1, page_size: int = 25, active_only: bool = False
+        self,
+        *,
+        page: int = 1,
+        page_size: int = 25,
+        active_only: bool = False,
+        archived: bool = False,
     ) -> tuple[list[SalaryStructure], int]:
         stmt = scoped(select(SalaryStructure), SalaryStructure, self.organization_id)
+        stmt = stmt.where(SalaryStructure.is_archived.is_(archived))
         if active_only:
             stmt = stmt.where(SalaryStructure.active.is_(True))
 
@@ -96,7 +104,22 @@ class SalaryStructureService:
         self.db.flush()
         return structure
 
-    def delete(self, structure: SalaryStructure) -> None:
+    # -- lifecycle: archive, never delete ----------------------------------
+
+    def archive(
+        self,
+        structure: SalaryStructure,
+        *,
+        actor: User | None = None,
+        reason: str | None = None,
+    ) -> SalaryStructure:
+        """Removes a structure from the active list, reversibly.
+
+        Refused while payruns reference it: Payrun.salary_structure_id is ON
+        DELETE RESTRICT and every past payrun's figures are only explicable
+        against the structure that produced them. Deactivate instead to stop
+        it being chosen for new payruns.
+        """
         used = self.db.execute(
             select(func.count())
             .select_from(Payrun)
@@ -104,12 +127,70 @@ class SalaryStructureService:
         ).scalar_one()
         if used:
             raise ConflictError(
-                "Salary structure is used by one or more payruns and cannot be "
-                "deleted. Deactivate it instead.",
+                f"This structure is used by {used} payrun(s), so it cannot be "
+                f"archived - those payruns' figures are only explicable "
+                f"against it. Deactivate it instead to stop it being offered "
+                f"for new payruns.",
                 code="STRUCTURE_IN_USE",
+                details={"payruns": used},
             )
-        self.db.delete(structure)
+        return ArchiveService(self.db).archive(structure, actor=actor, reason=reason)
+
+    def restore(
+        self, structure: SalaryStructure, *, actor: User | None = None
+    ) -> SalaryStructure:
+        return ArchiveService(self.db).restore(structure, actor=actor)
+
+    def set_active(self, structure: SalaryStructure, active: bool) -> SalaryStructure:
+        """Stops (or resumes) a structure being offered for new payruns,
+        without touching any payrun already computed against it."""
+        structure.active = active
         self.db.flush()
+        return structure
+
+    def duplicate(
+        self, structure: SalaryStructure, *, code: str, name: str
+    ) -> SalaryStructure:
+        """Copies a structure and every rule in it.
+
+        This is how a new revision is made: duplicate, adjust the copy, then
+        point new payruns at it. The original stays exactly as it was, so
+        historical payruns remain reproducible - which is the whole reason
+        editing a live structure in place is a bad idea.
+        """
+        if self._code_taken(code):
+            raise ConflictError(f"Structure code {code} is already in use.")
+
+        clone = SalaryStructure(
+            organization_id=self.organization_id,
+            code=code,
+            name=name,
+            description=structure.description,
+            currency=structure.currency,
+            active=True,
+        )
+        for rule in structure.rules:
+            clone.rules.append(
+                SalaryRule(
+                    code=rule.code,
+                    name=rule.name,
+                    category=rule.category,
+                    sequence=rule.sequence,
+                    computation_type=rule.computation_type,
+                    amount=rule.amount,
+                    percentage=rule.percentage,
+                    percentage_base=rule.percentage_base,
+                    formula=rule.formula,
+                    active=rule.active,
+                    description=rule.description,
+                    taxable=rule.taxable,
+                    contributes_to_gross=rule.contributes_to_gross,
+                    contributes_to_net=rule.contributes_to_net,
+                )
+            )
+        self.db.add(clone)
+        self.db.flush()
+        return clone
 
     # -- rules ---------------------------------------------------------------
 
@@ -149,12 +230,61 @@ class SalaryStructureService:
         self.db.flush()
         return rule
 
-    def delete_rule(self, rule: SalaryRule) -> None:
-        """Safe at any time: PayslipLine.salary_rule_id is ON DELETE SET NULL
-        and each line already snapshots the rule's name, code and formula, so
-        historical payslips stay fully readable after the rule is gone."""
-        self.db.delete(rule)
+    def archive_rule(
+        self, rule: SalaryRule, *, actor: User | None = None, reason: str | None = None
+    ) -> SalaryRule:
+        """Removes a rule from the structure without destroying it.
+
+        Archiving also deactivates the rule, so the payroll engine - which
+        loads only active rules - stops applying it immediately. Past
+        payslips are unaffected either way: each PayslipLine snapshots the
+        rule's name, code and formula at computation time.
+        """
+        rule.active = False
+        return ArchiveService(self.db).archive(rule, actor=actor, reason=reason)
+
+    def restore_rule(self, rule: SalaryRule, *, actor: User | None = None) -> SalaryRule:
+        """Restores an archived rule, reactivating it so the engine applies
+        it again from the next computation."""
+        rule.active = True
+        return ArchiveService(self.db).restore(rule, actor=actor)
+
+    def set_rule_active(self, rule: SalaryRule, active: bool) -> SalaryRule:
+        """Toggles whether the engine applies this rule, leaving it visible
+        in the structure - the quickest way to test a payroll variant."""
+        rule.active = active
         self.db.flush()
+        return rule
+
+    def duplicate_rule(self, structure: SalaryStructure, rule: SalaryRule, *, code: str) -> SalaryRule:
+        """Copies a rule within its structure, placed immediately after the
+        original so the sequence stays readable."""
+        code = code.strip().upper()
+        if self._rule_code_taken(structure.id, code):
+            raise ConflictError(f"Rule code {code} already exists in this structure.")
+
+        clone = SalaryRule(
+            salary_structure_id=structure.id,
+            code=code,
+            name=f"{rule.name} (copy)",
+            category=rule.category,
+            sequence=rule.sequence + 1,
+            computation_type=rule.computation_type,
+            amount=rule.amount,
+            percentage=rule.percentage,
+            percentage_base=rule.percentage_base,
+            formula=rule.formula,
+            # Inactive on arrival: a copied rule that immediately started
+            # adding to everyone's gross would be a nasty surprise.
+            active=False,
+            description=rule.description,
+            taxable=rule.taxable,
+            contributes_to_gross=rule.contributes_to_gross,
+            contributes_to_net=rule.contributes_to_net,
+        )
+        self.db.add(clone)
+        self.db.flush()
+        return clone
 
     def reorder_rules(
         self, structure: SalaryStructure, sequence_by_rule_id: dict[uuid.UUID, int]

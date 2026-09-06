@@ -61,6 +61,24 @@ class MailService:
         )
         return len(list(self.db.execute(stmt).scalars().all()))
 
+    def mark_all_read(self, user_id: uuid.UUID) -> int:
+        """Marks every unread item for `user_id` read; returns how many.
+
+        Backs the "mark all read" affordance on the notifications screen,
+        which previously called an endpoint that did not exist.
+        """
+        stmt = (
+            scoped(select(Mail), Mail, self.organization_id)
+            .where(Mail.recipient_user_id == user_id)
+            .where(Mail.read_at.is_(None))
+        )
+        unread = list(self.db.execute(stmt).scalars().all())
+        now = utcnow()
+        for mail in unread:
+            mail.read_at = now
+        self.db.flush()
+        return len(unread)
+
     def mark_read(self, mail_id: uuid.UUID, user_id: uuid.UUID) -> Mail:
         mail = self.db.get(Mail, mail_id)
         if (
@@ -134,4 +152,62 @@ def time_off_decision_mail(
             "If you have questions, please reach out to your HR Payroll Manager.\n\n"
             "— PeoplePay360 Payroll System"
         )
+    return subject, body
+
+
+def time_off_request_submitted_mail(
+    *,
+    employee_full_name: str,
+    time_off_type_name: str,
+    start_date: str,
+    end_date: str,
+    duration: str,
+    reason: str | None,
+) -> tuple[str, str]:
+    """Builds the (subject, body) telling an approver a request is waiting.
+
+    The counterpart to time_off_decision_mail: that one closes the loop back
+    to the employee, this one opens it toward whoever can act. Without it a
+    submitted request sat in the queue with nothing telling anyone to look.
+    """
+    span = start_date if start_date == end_date else f"{start_date} to {end_date}"
+    subject = f"Time off request from {employee_full_name}"
+    reason_line = f"\n\nReason given: {reason}" if reason else ""
+    body = (
+        f"{employee_full_name} has submitted a time off request.\n\n"
+        f"Type: {time_off_type_name}\n"
+        f"Dates: {span}\n"
+        f"Duration: {duration}"
+        f"{reason_line}\n\n"
+        "Open Time Off to approve or refuse it.\n\n"
+        "— PeoplePay360 Payroll System"
+    )
+    return subject, body
+
+
+def payslip_available_mail(
+    *,
+    employee_full_name: str,
+    period_start: str,
+    period_end: str,
+    net_salary: str,
+    payment_date: str | None,
+) -> tuple[str, str]:
+    """Builds the (subject, body) telling an employee their payslip is ready.
+
+    Marking a payrun paid is the moment money is committed to an employee, and
+    it was the one major workflow that changed their records without telling
+    them anything.
+    """
+    subject = f"Your payslip for {period_start} to {period_end} is available"
+    paid_line = f"\n\nPayment date: {payment_date}" if payment_date else ""
+    body = (
+        f"Hi {employee_full_name},\n\n"
+        f"Your payslip for the period {period_start} to {period_end} has been "
+        f"finalised and is ready to view.\n\n"
+        f"Net pay: {net_salary}"
+        f"{paid_line}\n\n"
+        "Open My Payroll to view or download it.\n\n"
+        "— PeoplePay360 Payroll System"
+    )
     return subject, body

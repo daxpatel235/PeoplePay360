@@ -14,7 +14,6 @@ from sqlalchemy import (
     String,
     Table,
     Text,
-    UniqueConstraint,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -95,12 +94,11 @@ class User(OrgScopedMixin, UUIDMixin, TimestampMixin, Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     last_login_at: Mapped[datetime | None] = mapped_column(TZDateTime())
 
-    # The HR Payroll Manager this user (an HR Payroll User) reports to.
-    # Required whenever role=HR_PAYROLL_USER (enforced in
-    # UserManagementService, not the database, since the column must stay
-    # nullable for every other role). Cleared when the role changes away
-    # from HR_PAYROLL_USER. Never set for HR_PAYROLL_MANAGER/HR_MANAGER -
-    # those tiers have no manager within this app's hierarchy.
+    # The manager this user (a self-service employee) reports to, set when
+    # the account is created. Drives time-off approval routing: a request is
+    # decided by this manager, or by an org-wide approver (see
+    # TimeOffService.is_org_wide_approver). Nullable, because the manager
+    # tiers and Admin report to nobody within this app's hierarchy.
     managed_by_id: Mapped[uuid.UUID | None] = mapped_column(
         GUID(), ForeignKey("users.id", ondelete="SET NULL"), index=True
     )
@@ -112,16 +110,14 @@ class User(OrgScopedMixin, UUIDMixin, TimestampMixin, Base):
     managed_by: Mapped["User | None"] = relationship(
         remote_side="User.id", foreign_keys=[managed_by_id], lazy="selectin"
     )
+    # foreign_keys is explicit because Employee now has two FKs to users:
+    # user_id (the login this employee record belongs to) and archived_by
+    # (who archived it). Only the former defines this relationship.
     employee: Mapped["Employee | None"] = relationship(
-        back_populates="user", uselist=False
-    )
-    permission_overrides: Mapped[list["UserPermissionOverride"]] = relationship(
         back_populates="user",
-        cascade="all, delete-orphan",
-        lazy="selectin",
-        foreign_keys="UserPermissionOverride.user_id",
+        uselist=False,
+        foreign_keys="Employee.user_id",
     )
-
     @property
     def role_names(self) -> set[str]:
         return {r.name for r in self.roles}
@@ -142,57 +138,17 @@ class User(OrgScopedMixin, UUIDMixin, TimestampMixin, Base):
 
     @property
     def permission_codes(self) -> set[str]:
-        """Effective permissions: role defaults (+ self-service baseline),
-        then per-user overrides.
+        """Effective permissions: exactly the user's role grants plus the
+        self-service baseline.
 
-        A REVOKE override always wins over a role grant; a GRANT override
-        adds a permission the user's roles don't otherwise carry. This is
-        what every authorization check in the app must use - never
-        role_permission_codes directly - so an HR Manager's override takes
-        effect immediately on the very next request, with no re-login.
+        The four-role matrix is fixed and there are no per-user overrides,
+        so a user's authority is entirely determined by which role they
+        hold. Every authorization check in the app uses this.
         """
-        effective = set(self.role_permission_codes)
-        for override in self.permission_overrides:
-            if override.granted:
-                effective.add(override.permission_code)
-            else:
-                effective.discard(override.permission_code)
-        return effective
+        return set(self.role_permission_codes)
 
     def has_permission(self, code: str) -> bool:
         return code in self.permission_codes
-
-
-class UserPermissionOverride(UUIDMixin, TimestampMixin, Base):
-    """A single user's grant/revoke of one permission, layered on top of
-    their role's defaults.
-
-    Set by an HR Manager from the Roles & Access screen. Because
-    User.permission_codes reads this table on every request, a change here
-    is enforced on the very next API call - no re-login, no token refresh,
-    no client-side trust required.
-    """
-
-    __tablename__ = "user_permission_overrides"
-    __table_args__ = (
-        UniqueConstraint("user_id", "permission_code", name="uq_user_permission_override"),
-    )
-
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        GUID(), ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True
-    )
-    permission_code: Mapped[str] = mapped_column(String(100), nullable=False)
-    # True = grant this permission even if no role provides it.
-    # False = revoke this permission even if a role would otherwise grant it.
-    granted: Mapped[bool] = mapped_column(Boolean, nullable=False)
-    reason: Mapped[str | None] = mapped_column(String(255))
-    set_by: Mapped[uuid.UUID | None] = mapped_column(
-        GUID(), ForeignKey("users.id", ondelete="SET NULL")
-    )
-
-    user: Mapped[User] = relationship(
-        back_populates="permission_overrides", foreign_keys=[user_id]
-    )
 
 
 class AuditLog(OrgScopedMixin, UUIDMixin, Base):

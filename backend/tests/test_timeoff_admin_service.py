@@ -69,7 +69,7 @@ def test_allocation_cannot_be_cut_below_what_is_taken(
     assert updated.remaining_amount == Decimal("0")
 
 
-def test_drawn_down_allocation_cannot_be_deleted(
+def test_drawn_down_allocation_cannot_be_cancelled(
     db: Session, org: Organization, employee: Employee, paid_leave_type, hr_user
 ):
     service = TimeOffAdminService(db, org.id)
@@ -80,21 +80,34 @@ def test_drawn_down_allocation_cannot_be_deleted(
     db.flush()
 
     with pytest.raises(ConflictError) as exc:
-        service.delete_allocation(allocation)
+        service.cancel_allocation(allocation)
     assert exc.value.code == "ALLOCATION_IN_USE"
 
+    # The row survives - an employee's approved-leave history must never
+    # point at a balance that vanished.
+    _, total = service.list_allocations(employee_id=employee.id)
+    assert total == 1
 
-def test_unused_allocation_can_be_deleted(
+
+def test_unused_allocation_can_be_cancelled_and_reinstated(
     db: Session, org: Organization, employee: Employee, paid_leave_type, hr_user
 ):
+    """Cancelling withdraws the balance without removing the record, and it
+    can be put back - there is no allocation DELETE."""
     service = TimeOffAdminService(db, org.id)
     allocation = service.create_allocation(
         _allocation(employee, paid_leave_type), approved_by=hr_user.id
     )
-    service.delete_allocation(allocation)
+    service.cancel_allocation(allocation)
+    db.commit()
 
+    assert allocation.status == str(AllocationStatus.CANCELLED)
     _, total = service.list_allocations(employee_id=employee.id)
-    assert total == 0
+    assert total == 1  # still there, just cancelled
+
+    service.reinstate_allocation(allocation)
+    db.commit()
+    assert allocation.status == str(AllocationStatus.CONFIRMED)
 
 
 def test_validity_end_before_start_rejected(

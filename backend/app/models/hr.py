@@ -23,7 +23,12 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.database import GUID, Base, TZDateTime
-from app.models.base import OrgScopedMixin, TimestampMixin, UUIDMixin
+from app.models.base import (
+    ArchivableMixin,
+    OrgScopedMixin,
+    TimestampMixin,
+    UUIDMixin,
+)
 from app.models.enums import (
     AllocationStatus,
     AttendanceStatus,
@@ -41,7 +46,7 @@ if TYPE_CHECKING:
     from app.models.payroll import Payslip, SalaryStructure
 
 
-class WorkingSchedule(OrgScopedMixin, UUIDMixin, TimestampMixin, Base):
+class WorkingSchedule(OrgScopedMixin, ArchivableMixin, UUIDMixin, TimestampMixin, Base):
     __tablename__ = "working_schedules"
     __table_args__ = (
         UniqueConstraint("organization_id", "code", name="uq_schedule_org_code"),
@@ -91,7 +96,7 @@ class WorkingScheduleDay(UUIDMixin, TimestampMixin, Base):
     working_schedule: Mapped[WorkingSchedule] = relationship(back_populates="days")
 
 
-class Employee(OrgScopedMixin, UUIDMixin, TimestampMixin, Base):
+class Employee(OrgScopedMixin, ArchivableMixin, UUIDMixin, TimestampMixin, Base):
     """The central HR record every other domain hangs off."""
 
     __tablename__ = "employees"
@@ -153,7 +158,12 @@ class Employee(OrgScopedMixin, UUIDMixin, TimestampMixin, Base):
     working_schedule: Mapped[WorkingSchedule | None] = relationship(
         back_populates="employees"
     )
-    user: Mapped["User | None"] = relationship(back_populates="employee")
+    # Explicit foreign_keys: this model has two FKs to users (user_id and
+    # ArchivableMixin.archived_by), so the join must name the one that
+    # actually links an employee to their login.
+    user: Mapped["User | None"] = relationship(
+        back_populates="employee", foreign_keys=[user_id]
+    )
 
     contracts: Mapped[list["Contract"]] = relationship(
         back_populates="employee", cascade="all, delete-orphan"
@@ -178,7 +188,7 @@ class Employee(OrgScopedMixin, UUIDMixin, TimestampMixin, Base):
         return bool(self.bank_account_number and self.bank_identifier)
 
 
-class Contract(OrgScopedMixin, UUIDMixin, TimestampMixin, Base):
+class Contract(OrgScopedMixin, ArchivableMixin, UUIDMixin, TimestampMixin, Base):
     """Period-scoped employment terms. Employees may have many over time."""
 
     __tablename__ = "contracts"
@@ -236,7 +246,7 @@ class Contract(OrgScopedMixin, UUIDMixin, TimestampMixin, Base):
         return True
 
 
-class Attendance(OrgScopedMixin, UUIDMixin, TimestampMixin, Base):
+class Attendance(OrgScopedMixin, ArchivableMixin, UUIDMixin, TimestampMixin, Base):
     __tablename__ = "attendance"
     __table_args__ = (
         UniqueConstraint("employee_id", "date", name="uq_attendance_employee_date"),
@@ -273,7 +283,7 @@ class Attendance(OrgScopedMixin, UUIDMixin, TimestampMixin, Base):
     employee: Mapped[Employee] = relationship(back_populates="attendance_records")
 
 
-class TimeOffType(OrgScopedMixin, UUIDMixin, TimestampMixin, Base):
+class TimeOffType(OrgScopedMixin, ArchivableMixin, UUIDMixin, TimestampMixin, Base):
     __tablename__ = "time_off_types"
     __table_args__ = (
         UniqueConstraint("organization_id", "code", name="uq_timeofftype_org_code"),

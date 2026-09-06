@@ -101,21 +101,46 @@ def require_role(*roles: str) -> Callable[..., User]:
     return _dependency
 
 
+def is_admin(user: User) -> bool:
+    """ADMIN is the sole unlimited role - the only tier that administers
+    users, roles and the audit log."""
+    return RoleName.ADMIN in user.role_names
+
+
 def is_hr_manager(user: User) -> bool:
-    """HR_MANAGER is the sole top authority - there is no separate ADMIN role."""
-    return RoleName.HR_MANAGER in user.role_names
+    """True for the people-side peer (employees, contracts, leave approval).
+
+    Admin is included: it holds every permission both peers do, so anything
+    an HR Manager may do, an Admin may do too.
+    """
+    return bool({RoleName.HR_MANAGER, RoleName.ADMIN} & user.role_names)
 
 
-def assert_can_access_employee(user: User, employee_id: uuid.UUID) -> None:
-    """Employees may only reach their own record; HR roles may reach any.
+def is_payroll_manager(user: User) -> bool:
+    """True for the money-side peer (payruns, payslips, payments, salary
+    configuration). Admin is included, for the same reason as above."""
+    return bool({RoleName.HR_PAYROLL_MANAGER, RoleName.ADMIN} & user.role_names)
+
+
+def is_user(user: User) -> bool:
+    """True for standard employee users (self-service)."""
+    return bool({RoleName.USER, RoleName.HR_PAYROLL_USER} & user.role_names)
+
+
+def assert_can_access_employee(user: User, employee_id: uuid.UUID | str) -> None:
+    """Employees may only reach their own record; HR/Payroll/Admin roles may reach permitted ones.
 
     Called by endpoints that accept an employee_id so a self-service user
     cannot read a colleague's data by changing the path parameter.
     """
     from app.core.permissions import P
 
-    if P.EMPLOYEE_READ in user.permission_codes:
+    emp_id_str = str(employee_id)
+    if user.employee is not None and str(user.employee.id) == emp_id_str:
         return
-    if user.employee is not None and user.employee.id == employee_id:
+    if (
+        P.EMPLOYEE_READ in user.permission_codes
+        or P.EMPLOYEES_READ in user.permission_codes
+    ):
         return
     raise PermissionDeniedError("You may only access your own employee record.")

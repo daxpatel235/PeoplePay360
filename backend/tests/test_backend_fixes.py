@@ -19,7 +19,7 @@ from app.core.exceptions import (
     PermissionDeniedError,
 )
 from app.core.permissions import P
-from app.models.auth import Organization, User, UserPermissionOverride
+from app.models.auth import Organization, Permission, Role, User
 from app.models.enums import (
     AllocationStatus,
     EmployeeStatus,
@@ -118,9 +118,20 @@ def _submitted_request(
 
 
 def _grant(db: Session, user: User, permission: str) -> None:
-    db.add(
-        UserPermissionOverride(user_id=user.id, permission_code=permission, granted=True)
-    )
+    """Give the user a role carrying `permission`. With per-user overrides
+    gone, authority comes only from role membership - so this stands the
+    user up as an org-wide approver by attaching a role that holds the
+    permission (e.g. LEAVE_MANAGE for an HR Manager)."""
+    perm = db.query(Permission).filter_by(code=permission).one_or_none()
+    if perm is None:
+        perm = Permission(code=permission, description=permission)
+        db.add(perm)
+        db.flush()
+    role = Role(name=f"test-role-{permission}", description="test")
+    role.permissions = [perm]
+    db.add(role)
+    db.flush()
+    user.roles = [role]
     db.commit()
     db.refresh(user)
 
@@ -139,7 +150,7 @@ def test_org_wide_approver_can_decide_any_request(
     employee.user_id = employee_user.id
     db.commit()
 
-    _grant(db, hr_user, P.USER_MANAGE)
+    _grant(db, hr_user, P.LEAVE_MANAGE)
     request = _submitted_request(db, org, employee, paid_leave_type)
 
     decided = TimeOffService(db, org.id).decide(
@@ -184,7 +195,7 @@ def test_nobody_may_approve_their_own_request(
     hr_user.employee = employee
     employee.user_id = hr_user.id
     db.commit()
-    _grant(db, hr_user, P.USER_MANAGE)
+    _grant(db, hr_user, P.LEAVE_MANAGE)
 
     request = _submitted_request(db, org, employee, paid_leave_type)
 

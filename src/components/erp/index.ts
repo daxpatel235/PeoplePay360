@@ -5,3 +5,5 @@ export type { StatusTone } from "./StatusBadge";
 export { KpiCard } from "./KpiCard";
 export { DataTable } from "./DataTable";
 export type { Column } from "./DataTable";
+export { RowActions, ArchiveTabs, ArchivedNotice } from "./RowActions";
+export type { RowAction } from "./RowActions";

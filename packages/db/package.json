@@ -1,0 +1,23 @@
+{
+  "name": "@peoplepay360/db",
+  "version": "0.1.0",
+  "private": true,
+  "description": "SQLite setup, Drizzle schema and built-in migrations.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "db:generate": "drizzle-kit generate",
+    "db:check": "drizzle-kit check"
+  },
+  "dependencies": {
+    "@peoplepay360/shared": "0.1.0",
+    "better-sqlite3": "^13.2.0",
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "drizzle-kit": "^0.31.11"
+  }
+}

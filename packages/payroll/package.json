@@ -1,0 +1,14 @@
+{
+  "name": "@peoplepay360/payroll",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Pure payroll engine: formula evaluator, calculation context, payslip computation, payrun validation. No I/O.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "dependencies": {
+    "@peoplepay360/shared": "0.1.0",
+    "decimal.js": "^10.6.0"
+  }
+}

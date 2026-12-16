@@ -1,0 +1,23 @@
+node_modules/
+dist/
+out/
+coverage/
+release/
+*.log
+*.tsbuildinfo
+
+# Local data and secrets: never commit
+*.db
+*.db-wal
+*.db-shm
+*.ppbak
+.env
+.env.*
+!.env.example
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/

@@ -1,7 +1,9 @@
 /**
- * Checks a computed payrun before it can be finalised (old `engines/validation.py`). Each check is
- * structured (code, severity, title, message, entity, hint) so the UI can show an actionable
- * checklist. ERROR and BLOCKER prevent validation; WARNING and INFO are shown but don't block.
+ * Checks a computed payrun before it can be finalised (old `engines/validation.py`).
+ * Structured results (code, severity, message, hint); ERROR and BLOCKER stop validation.
+ *
+ * Each check carries code, severity, title, message, entity and hint, so the UI can show an
+ * actionable checklist. WARNING and INFO are shown but don't block.
  *
  * Pure: the caller supplies, per payslip, the live employee facts and the two database lookups
  * (overlapping ACTIVE contracts, a finalised payslip of another payrun over the same days).

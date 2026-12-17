@@ -1,3 +1,7 @@
+<!--
+Map of the old Python + Next.js app, so nobody has to re-read the old code while porting.
+Rules, roles, data model, payroll engine, flows, routes, pages, lessons, and every bug found while porting.
+-->
 # Map of the old app (reference for the port)
 
 The old app lives at `c:\Users\patel\Desktop\PeoplePay360`. It is Python FastAPI + Next.js, with ~15.8k lines of backend code, 5.3k lines of tests (315 passing) and 16.4k lines of frontend.

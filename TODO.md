@@ -1,3 +1,7 @@
+<!--
+Roadmap to the finished product, and the single source of truth for progress.
+Decisions, the gate for every step, and Phases 0-8 (core, UI, desktop, setup, offline cloud, release).
+-->
 # PeoplePay360 — Roadmap to the end
 
 The finished product is an offline HR & payroll desktop app for Windows. It should feel like premium software (VS Code style) and respond quickly. Office devices connect through the "offline cloud": one host PC serves everyone, with no internet needed.

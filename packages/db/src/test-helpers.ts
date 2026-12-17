@@ -1,4 +1,7 @@
-/** Test helpers: a fresh, fully migrated database in a temporary folder. */
+/**
+ * Test helpers: a temporary folder, and a fresh, fully migrated database inside one.
+ * Used by the db and api tests; cleanup closes the database and removes the folder.
+ */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

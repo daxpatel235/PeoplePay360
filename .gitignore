@@ -1,3 +1,7 @@
+# Files git never tracks.
+# Dependencies, build output, local SQLite databases and backups, .env secrets, editor files, local
+# software.md.
+
 node_modules/
 dist/
 out/

@@ -1,4 +1,7 @@
-/** Lifecycle bodies used by every domain, and the list query string. Old `schemas/common.py`. */
+/**
+ * Lifecycle bodies used by every domain (archive, set active, duplicate) and the list query string.
+ * Paging (25 by default, at most 200), search, sort and `includeArchived`. Old `schemas/common.py`.
+ */
 import { z } from "zod";
 import { optionalText, queryBool, queryInt, requiredText } from "./fields.js";
 

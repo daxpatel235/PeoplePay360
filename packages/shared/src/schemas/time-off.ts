@@ -1,4 +1,8 @@
-/** Time-off types, allocations, requests and decisions. Old `schemas/hr.py` and `schemas/me.py`. */
+/**
+ * Bodies for time-off types, allocations, requests (HR and self-service) and approve/refuse
+ * decisions.
+ * Amounts are hundredths; a refusal needs a reason. Old `schemas/hr.py` and `schemas/me.py`.
+ */
 import { z } from "zod";
 import { TIME_OFF_UNITS } from "../enums.js";
 import {

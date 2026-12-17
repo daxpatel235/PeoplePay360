@@ -1,4 +1,7 @@
-/** Runs the shipped migrations safely: verified VACUUM INTO backup first, then every pending migration in one transaction. */
+/**
+ * Runs the shipped migrations safely.
+ * A verified `VACUUM INTO` backup first, then every pending migration in one transaction.
+ */
 import Database from "better-sqlite3";
 import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import { readMigrationFiles } from "drizzle-orm/migrator";

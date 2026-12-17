@@ -1,8 +1,8 @@
 /**
- * Tokenizer for the formula language: the arithmetic subset of Python expressions.
+ * Tokenizer for the formula language (untrusted text from the UI).
+ * Numbers, names, operators and keywords; unknown characters are rejected with a clear message.
  *
- * The input is untrusted text from the UI. Nothing here (or in the parser/evaluator) ever calls
- * `eval` or `new Function`; unknown characters are rejected with a clear message.
+ * Nothing here (or in the parser and evaluator) ever calls `eval` or `new Function`.
  */
 import { FormulaError } from "../errors.js";
 

@@ -1,4 +1,7 @@
-/** Tests for the paise money helpers: parsing, half-up rounding, Indian grouping, proration and overflow. */
+/**
+ * Tests for the paise money helpers (68 cases).
+ * Parsing, half-up rounding like Python's `ROUND_HALF_UP`, Indian grouping, proration and overflow.
+ */
 import { describe, expect, it } from "vitest";
 import {
   addPaise,

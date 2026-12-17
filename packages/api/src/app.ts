@@ -1,8 +1,9 @@
 /**
- * The Hono application. Routes live under `/api/v1`; `/health` sits outside it. The same app serves
- * the desktop window (127.0.0.1) and, in Host mode, phones on the office network.
- * Every API request passes secure headers, `no-store`, a body-size limit (1 MiB JSON; the document
- * upload alone may carry a file), cross-site write refusal and session loading, in that order.
+ * The Hono application: mounts auth, audit-logs, organization, employees and documents under /api/v1.
+ * Secure headers, `no-store`, body limits, cross-site refusal and session loading run on every request.
+ *
+ * `/health` sits outside `/api`. The same app serves the desktop window (127.0.0.1) and, in Host
+ * mode, phones on the office network. Only the document upload may exceed the 1 MiB JSON limit.
  */
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";

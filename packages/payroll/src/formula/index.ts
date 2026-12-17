@@ -1,5 +1,6 @@
 /**
  * The salary-rule formula language: a safe, exact subset of Python expressions.
+ * `parseFormula`, `validateFormula` (used when a rule is saved), `formulaVariables`, `evaluateFormula`.
  *
  *   numbers, variables, + - * / // % **, unary - + not, == != < <= > >= (chained),
  *   and, or, `a if cond else b`, min(), max(), abs(), round(x, digits)

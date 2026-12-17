@@ -1,8 +1,9 @@
 /**
  * Starts Vitest with the Windows drive letter in upper case (`npm test`, `npm run test:watch`).
- * A lowercase `c:\` working directory (Git Bash, some editor runners) makes Vitest load itself
- * twice, and every test file then fails with "Cannot read properties of undefined (reading 'config')".
- * Arguments are passed through: `npm test -- packages/shared/src/money.test.ts`.
+ * A lowercase `c:\` working directory makes Vitest load itself twice and every test file fail.
+ *
+ * That happens from Git Bash and some editor runners; the error is "Cannot read properties of
+ * undefined (reading 'config')". Arguments pass through: `npm test -- path/to/file.test.ts`.
  */
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";

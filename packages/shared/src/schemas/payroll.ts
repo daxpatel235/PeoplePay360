@@ -1,7 +1,8 @@
 /**
- * Salary structures and rules, payruns, payments and the simulator. Old `schemas/payroll.py`,
- * with the save-time rule checks of `services/salary_structure_service.py` moved here.
- * Formula *syntax* is checked by the formula parser in `packages/payroll` (step 3).
+ * Bodies for salary structures and rules, payruns, payments and the payroll simulator.
+ * The save-time salary-rule checks moved here from the old `salary_structure_service.py`.
+ *
+ * Old `schemas/payroll.py`. Formula *syntax* is checked by the formula parser in `packages/payroll`.
  */
 import { z } from "zod";
 import {

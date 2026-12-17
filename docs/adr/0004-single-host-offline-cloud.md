@@ -1,3 +1,7 @@
+<!--
+ADR 0004: one host PC holds the main database and is the only writer; other devices join it.
+Why not sync or multi-master, and what replicas and recovery look like.
+-->
 # 0004: One host PC is the only writer ("offline cloud")
 
 **Status:** Accepted, 14 Dec 2026

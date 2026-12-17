@@ -1,3 +1,7 @@
+<!--
+ADR 0005: server-side sessions in HttpOnly, SameSite=Strict cookies; passwords hashed with Argon2id.
+Why not JWTs in browser storage (the old app), and how sessions are revoked per device.
+-->
 # 0005: HttpOnly session cookies + Argon2id
 
 **Status:** Accepted, 14 Dec 2026

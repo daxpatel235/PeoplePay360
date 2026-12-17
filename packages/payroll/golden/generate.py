@@ -1,4 +1,5 @@
 """Golden data for the TypeScript payroll engine, produced by the OLD Python engine.
+Builds 500 payslip scenarios and 4,000 formulas (seed 20261216) and writes the two JSON files.
 
 Run with the old app's virtualenv (it imports the old backend package):
 

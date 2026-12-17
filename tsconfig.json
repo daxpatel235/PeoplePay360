@@ -1,5 +1,6 @@
 {
-  // Type-check only; Vite and electron-vite do the actual building.
+  // TypeScript settings for the whole repo: strict, noUncheckedIndexedAccess, bundler resolution, ES2023.
+  // Type-check only (`npm run typecheck`); Vite and electron-vite do the actual building later.
   "compilerOptions": {
     "target": "ES2023",
     "lib": ["ES2023"],

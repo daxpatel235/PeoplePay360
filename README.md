@@ -1,3 +1,7 @@
+<!--
+Project README: an offline HR & payroll desktop app whose host PC serves the office over Wi-Fi.
+Links to the roadmap, tech stack and offline-cloud design, and the two development commands.
+-->
 # PeoplePay360
 
 Offline HR & payroll desktop app with an office "offline cloud": one PC hosts, and phones and laptops join over Wi-Fi.

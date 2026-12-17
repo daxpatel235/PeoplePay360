@@ -1,3 +1,7 @@
+<!--
+Start here: what PeoplePay360 is, which docs to read in which order, and where the old app lives.
+Working rules (money, scoping, permissions, commits), environment notes and the current state.
+-->
 # PeoplePay360: start here
 
 An offline HR & payroll **desktop app** for Indian small businesses. It must look and feel like premium software (VS Code style), respond fast, and run with no internet.

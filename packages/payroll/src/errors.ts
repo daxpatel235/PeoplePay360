@@ -1,6 +1,8 @@
 /**
- * Errors raised by the payroll engine. Each carries a stable `code` (the old app's codes, so the
- * API maps them to the same HTTP statuses) and optional structured `details` for the UI.
+ * Errors raised by the payroll engine, each with a stable code from the old app and optional
+ * details.
+ * `FORMULA_ERROR`, `INVALID_SALARY_RULE`, `NO_APPLICABLE_CONTRACT`, `CONCURRENT_CONTRACTS`,
+ * `VALIDATION_ERROR`.
  */
 
 export type ErrorDetails = Record<string, unknown>;

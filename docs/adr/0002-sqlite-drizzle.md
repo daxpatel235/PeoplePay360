@@ -1,3 +1,7 @@
+<!--
+ADR 0002: one SQLite file in the user-data folder, opened with better-sqlite3, typed with Drizzle.
+Why SQLite fits a single-office desktop app, and how migrations and backups work.
+-->
 # 0002: SQLite via better-sqlite3 + Drizzle
 
 **Status:** Accepted, 14 Dec 2026

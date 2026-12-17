@@ -1,5 +1,6 @@
 /**
- * Names shared by salary-rule validation (here) and the payroll engine (`packages/payroll`).
+ * Names shared by salary-rule validation and the payroll engine: reserved variables and the
+ * rule-code pattern.
  * Ported from the old `engines/context.py` and `services/salary_structure_service.py`.
  */
 

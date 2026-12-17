@@ -1,4 +1,7 @@
-/** Documents, in-app inbox, notifications, onboarding and recruitment. */
+/**
+ * Workspace tables: employee documents, in-app mail, notifications.
+ * Also onboarding tasks, recruitment jobs and candidates.
+ */
 import {
   CANDIDATE_STATUSES,
   DOCUMENT_STATUSES,

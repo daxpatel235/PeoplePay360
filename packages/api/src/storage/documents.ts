@@ -1,9 +1,10 @@
 /**
- * On-disk storage for employee document files (old `services/document_storage.py`).
- * Files are named `<organizationId>/<documentId><ext>` from server-generated ids, never from the
- * client's filename, and are only read back through the API's permission check. Writes go to a
- * temporary name first, and no path may resolve outside the upload folder.
- * New: the file's first bytes must match its extension, so a renamed program can't pass as a PDF.
+ * Disk storage for document files: allow-listed types whose first bytes must match, and a size limit.
+ * Names come from ids only, writes go through a temporary file, no path can leave the upload folder.
+ *
+ * Ported from the old `services/document_storage.py`. Files are named
+ * `<organizationId>/<documentId><ext>`, never from the client's filename, and are only read back
+ * through the API's permission check. The content check is new: a renamed program can't pass as a PDF.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, extname, resolve, sep } from "node:path";

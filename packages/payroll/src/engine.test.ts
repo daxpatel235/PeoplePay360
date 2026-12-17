@@ -1,6 +1,7 @@
 /**
- * Engine behaviour, ported from the old `tests/test_payroll_engine.py` (same fixture: the
- * BASIC → HRA → TRANSPORT → GROSS → PF → NET structure, ₹50,000 a month, April 2025 = 22 days).
+ * Engine behaviour, ported from the old `tests/test_payroll_engine.py` with the same fixture.
+ * BASIC -> HRA -> TRANSPORT -> GROSS -> PF -> NET on Rs 50,000 a month, April 2025 (22 working
+ * days).
  */
 import { describe, expect, it } from "vitest";
 import {

@@ -1,4 +1,7 @@
-/** Payroll tables: salary structures and rules, payruns, payslips and lines, payments, email delivery logs. */
+/**
+ * Payroll tables: salary structures and rules, payruns, payslips and their lines.
+ * Also payments and email delivery logs. Money in paise; one live payslip per employee and period.
+ */
 import {
   COMPUTATION_TYPES,
   PAYMENT_METHODS,

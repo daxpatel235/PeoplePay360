@@ -1,6 +1,7 @@
 /**
- * Response formatting (ADR 0008): stored integers go back out as decimal text, timestamps as ISO
- * strings. Every route serializes through these, so the wire format can't drift per module.
+ * Response formatting (ADR 0008): stored integers go back out as decimal text.
+ * `money()`, `percent()`, `quantity()` and `timestamp()`, so the wire format can't drift per
+ * module.
  */
 import {
   hundredths,

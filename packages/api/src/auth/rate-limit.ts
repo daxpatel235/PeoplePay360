@@ -1,7 +1,9 @@
 /**
- * Sliding-window limit on failed sign-ins (old `core/rate_limit.py`). Counted per account (stops a
- * spread-out guess at one mailbox) and per client + account (stops one device hammering it).
- * In-process is right here: one host PC serves the whole office.
+ * Sliding-window limit on failed sign-ins (old `core/rate_limit.py`).
+ * Counted per account and per device + account; in-process, since one host PC serves the office.
+ *
+ * Per account stops a spread-out guess at one mailbox; per device + account stops one device
+ * hammering it.
  */
 
 export class LoginRateLimiter {

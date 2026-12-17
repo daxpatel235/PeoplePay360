@@ -1,6 +1,7 @@
 /**
- * Sign-in, sign-out, the current user, signed-in devices and password change (old
- * `routers/auth.py`; registration is replaced by the one-time setup wizard, step 13).
+ * Auth routes (old `routers/auth.py`): sign-in, sign-out, the current user and password change.
+ * Also the caller's signed-in devices and revoking one. Registration is replaced by the setup
+ * wizard.
  */
 import { schema } from "@peoplepay360/db";
 import { changePasswordSchema, loginSchema } from "@peoplepay360/shared";

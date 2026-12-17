@@ -1,6 +1,6 @@
 /**
- * Tests for document file storage: accepted types and their content signatures, size and name
- * checks, storage keys bound to their row, and paths that can't leave the upload folder.
+ * Tests for document file storage (11 real and 11 unsafe sample files).
+ * Content signatures, size, safe names, keys bound to their row, paths kept inside the folder.
  */
 import { tempDir } from "@peoplepay360/db/test-helpers";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

@@ -1,4 +1,7 @@
-/** Tests for sign-in, sessions and request hardening: cookies, rate limit, expiry, devices, password change, cross-site refusal. */
+/**
+ * Tests for sign-in, sessions and request hardening.
+ * Cookies, rate limit, expiry, devices, password change and cross-site refusal.
+ */
 import { schema } from "@peoplepay360/db";
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

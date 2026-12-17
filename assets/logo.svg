@@ -1,3 +1,4 @@
+<!-- PeoplePay360 logo (240x60 SVG): a teal rounded square with a 360 ring and a P, plus the wordmark. The brand mark, kept for the app window, the installer and the docs. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 60" width="240" height="60" fill="none">
   <rect width="40" height="40" x="10" y="10" rx="10" fill="#0F766E"/>
   <circle cx="30" cy="30" r="12" stroke="#14B8A6" stroke-width="3" stroke-dasharray="60 20" stroke-linecap="round"/>

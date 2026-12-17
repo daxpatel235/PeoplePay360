@@ -1,3 +1,7 @@
+<!--
+ADR 0009: how the payroll engine was ported: a pure package with Python's decimal rules.
+Golden tests against the old engine, and the old bugs kept until the owner decides.
+-->
 # 0009: Porting the payroll engine
 
 **Status:** Accepted, 16 Dec 2026

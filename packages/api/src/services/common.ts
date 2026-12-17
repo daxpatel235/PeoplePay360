@@ -1,7 +1,8 @@
 /**
- * Helpers shared by every service: safe text search (`%`, `_` matched literally), case-insensitive
- * duplicate checks with field errors, archive/restore column values, half-even integer division and
- * paging. Each service still writes its own company-scoped queries; these keep the rules identical.
+ * Helpers every service shares: literal `LIKE` search and case-insensitive duplicate checks.
+ * Also archive/restore column values, archived-state checks, half-even integer division and paging.
+ *
+ * Each service still writes its own company-scoped queries; these keep the rules identical.
  */
 import { and, ne, or, sql, type SQL } from "drizzle-orm";
 import type { SQLiteColumn } from "drizzle-orm/sqlite-core";

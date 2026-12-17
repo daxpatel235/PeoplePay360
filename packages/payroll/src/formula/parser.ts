@@ -1,6 +1,8 @@
 /**
- * Recursive-descent parser for the formula language. Grammar and precedence follow Python
- * (lowest first):
+ * Recursive-descent parser for the formula language, with Python's grammar and precedence.
+ * Conditionals, and/or/not, chained comparisons, arithmetic, powers and min/max/abs/round calls.
+ *
+ * Grammar (lowest precedence first):
  *
  *   expr       := or_expr ["if" or_expr "else" expr]
  *   or_expr    := and_expr ("or" and_expr)*

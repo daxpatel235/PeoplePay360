@@ -1,7 +1,8 @@
 /**
- * Money helpers. Money is always a whole number of **paise** (1 rupee = 100 paise).
+ * Money helpers: every amount is a whole number of **paise** (1 rupee = 100), never a float.
+ * Parsing, half-up rounding, Indian digit grouping (12,34,567.89), proration and percent-of.
  *
- * - Never use floats for money: parse from strings, multiply/divide through BigInt.
+ * - Parse from strings and multiply/divide through BigInt.
  * - Rounding is half-up in the Python `ROUND_HALF_UP` sense (ties go away from zero),
  *   so results match the old Python engine to the paisa.
  * - Round only once, at line level: chain exact maths, then call a rounding helper.

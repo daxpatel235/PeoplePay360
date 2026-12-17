@@ -1,4 +1,7 @@
-/** Organization settings tables: departments, designations and locations. */
+/**
+ * Organization settings tables: departments, designations and locations.
+ * Each is unique by name per company and can be deactivated (`is_active`) instead of deleted.
+ */
 import { sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { bool, id, organizationId, timestamps } from "./columns.js";
 

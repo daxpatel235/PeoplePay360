@@ -1,4 +1,7 @@
-/** Schema invariants: organization scoping, no cascading deletes into history, indexed lookups, CHECK constraints. */
+/**
+ * Schema invariants, checked for every table.
+ * Company scoping, no cascading deletes into history, indexed lookups and the CHECK constraints.
+ */
 import { eq, getTableName, is } from "drizzle-orm";
 import { getTableConfig, SQLiteTable } from "drizzle-orm/sqlite-core";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

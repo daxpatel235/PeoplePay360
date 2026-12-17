@@ -1,6 +1,8 @@
 /**
- * Walks a parsed formula with exact decimals, mirroring the old Python evaluator
- * (`engines/formula.py`) value for value. Booleans are 1/0.
+ * Evaluates a parsed formula with exact decimals, matching the old Python evaluator value for value.
+ * Booleans are 1/0, `and`/`or` short-circuit, and Infinity follows Python's rules.
+ *
+ * Mirrors the old `engines/formula.py`.
  *
  * Differences from the old app, all of which only turn an old error into a result:
  * - `and` / `or` short-circuit, so `x != 0 and 100 / x > 1` works when x is 0. The old evaluator

@@ -1,3 +1,7 @@
+# Files Prettier must not reformat.
+# Build output, the lockfile, hand-written Markdown, Drizzle's generated migrations and the golden
+# payroll JSON.
+
 node_modules
 dist
 out

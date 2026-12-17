@@ -1,7 +1,9 @@
 /**
- * Server-side sessions (ADR 0005). The cookie carries 256 random bits; the database keeps only
- * their SHA-256, so a stolen database copy can't sign anyone in. A session ends when it is revoked,
- * after `sessionIdleMs` without requests, or `sessionMaxMs` after sign-in.
+ * Server-side sessions (ADR 0005): the cookie holds 256 random bits, the database only their SHA-256.
+ * Create, authenticate (expiry, disabled users and companies), revoke one or all, list a user's devices.
+ *
+ * A stolen database copy can't sign anyone in. A session ends when it is revoked, after
+ * `sessionIdleMs` without requests, or `sessionMaxMs` after sign-in.
  */
 import { createHash, randomBytes } from "node:crypto";
 import { schema, type Db } from "@peoplepay360/db";

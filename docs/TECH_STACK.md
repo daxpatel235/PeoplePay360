@@ -1,3 +1,7 @@
+<!--
+The final tech stack (decided 14 Dec 2026): TypeScript, Electron, Hono, SQLite + Drizzle, Vite + React.
+Repository layout and the speed targets the app is checked against.
+-->
 # Tech stack (final, decided 14 Dec 2026)
 
 **TypeScript everywhere, inside Electron.** One language. The server for phones runs inside the desktop app. SQLite is the database.

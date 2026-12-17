@@ -1,4 +1,7 @@
-/** Tests for runMigrations(): verified backup before pending migrations, all-or-nothing, nothing to do on an up-to-date file. */
+/**
+ * Tests for `runMigrations()`.
+ * Backup before pending migrations, all-or-nothing on failure, nothing to do on an up-to-date file.
+ */
 import Database from "better-sqlite3";
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

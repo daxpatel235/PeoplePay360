@@ -1,6 +1,7 @@
 /**
- * Working-schedule maths (old `services/schedule_service.py`): day hours, weekly hours, working
- * days in a period, expected hours for a date. Pure functions; quantities are hundredths (`x100`).
+ * Working-schedule maths (old `services/schedule_service.py`), in hundredths of an hour.
+ * Day hours, weekly hours, working days in a period (Mon-Fri fallback) and expected hours for a
+ * date.
  */
 import { toDayNumber, weekday, weekdayOfDayNumber, type IsoDate } from "./dates.js";
 import { ScheduleError } from "./errors.js";

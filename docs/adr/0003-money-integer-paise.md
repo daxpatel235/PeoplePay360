@@ -1,3 +1,7 @@
+<!--
+ADR 0003: money is a whole number of paise everywhere: database, API, engine and UI.
+Decimal text on the wire, BigInt maths, and half-up rounding only at line level.
+-->
 # 0003: Money as integer paise
 
 **Status:** Accepted, 14 Dec 2026

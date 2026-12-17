@@ -1,6 +1,8 @@
 /**
- * What every request can reach: the dependencies (database, clock, config, logger) and, once the
- * session middleware ran, who is calling. Services receive these explicitly; nothing is global.
+ * What every request can reach: database, clock, config and logger, and, once signed in, the
+ * caller.
+ * Config defaults (session lifetimes, sign-in limits, body and upload limits, time zone) and
+ * `Scope`.
  */
 import type { Db } from "@peoplepay360/db";
 import type { Permission, RoleName } from "@peoplepay360/shared";

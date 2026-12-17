@@ -1,3 +1,7 @@
+<!--
+ADR 0006: one repository with npm workspaces: packages/{shared,payroll,db,api} and apps/{web,desktop}.
+Why npm workspaces (pnpm and corepack aren't available) and the package boundaries it makes visible.
+-->
 # 0006: One repo with npm workspaces
 
 **Status:** Accepted, 14 Dec 2026

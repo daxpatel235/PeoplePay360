@@ -1,7 +1,6 @@
 /**
- * API errors and the single error handler. Every failure leaves the server as
- * `{ error: { code, message, details? } }` with a fitting status. Unknown errors never leak their
- * message or stack to the client.
+ * API errors and the single error handler: every failure becomes `{ error: { code, message, details } }`.
+ * zod, payroll, SQLite and HTTP errors map to fitting statuses; unknown errors are logged, never leaked.
  */
 import { DecimalError } from "@peoplepay360/shared";
 import { PayrollError } from "@peoplepay360/payroll";

@@ -1,4 +1,7 @@
-/** The role invariants of the old app (OLD_APP_MAP §2), kept as tests. */
+/**
+ * The role invariants of the old app (OLD_APP_MAP section 2), kept as tests.
+ * People and money writes never overlap, only HR approves leave, admin-only stays admin-only.
+ */
 import { describe, expect, it } from "vitest";
 import { ROLE_NAMES } from "./enums.js";
 import {

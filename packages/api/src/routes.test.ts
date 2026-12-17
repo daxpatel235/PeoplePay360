@@ -1,6 +1,7 @@
 /**
- * Every API route, with who may call it. A new route fails the coverage test until it is listed
- * here, and each listed route is called as every role: no session → 401, missing permission → 403.
+ * Every API route (41 so far), with who may call it.
+ * Fails when a route isn't listed; calls each as every role (no session 401, missing permission
+ * 403).
  */
 import { ROLE_NAMES, ROLE_PERMISSIONS, type Permission } from "@peoplepay360/shared";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";

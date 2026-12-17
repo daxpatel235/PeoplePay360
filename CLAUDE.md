@@ -63,7 +63,12 @@ This is a **fresh TypeScript rewrite** of an older Python + Next.js app (the ref
   - Every new route must be added to `ROUTE_ACCESS` in `packages/api/src/routes.test.ts`, or the coverage test fails.
   - Tests use `setupApi()` (two companies, one user per role, password `Password123!`, `FakeClock`) and `signedIn(ctx, email)`.
   - Permissions: `packages/shared/src/permissions.ts` (`domain:action`). The DB has a new `sessions` table (migration 0001).
-- `npm run check` passes (4,900+ tests).
-- **Next:** Phase 1 step 5: port the modules (organization → employees → contracts/schedules → attendance → time off → salary structures/rules → payruns/payslips/payments → inbox/notifications → dashboards).
+- Phase 1 step 5 in progress (17 Dec 2026). Done: organization, employees, documents/uploads.
+  - Layout per module: `src/services/<module>.ts` (rules + queries, takes `Db` and `Scope`), `src/routes/<module>.ts` (permissions, zod, response shape), `src/<module>.test.ts`.
+  - Shared helpers: `services/common.ts` (search, case-insensitive uniqueness, archive/restore values, half-even divide), `serialize.ts` (employee/contract/payslip shapes), test fixtures `seedDepartment` / `seedEmployee` / `seedContract`.
+  - Document files: `storage/documents.ts`, under `config.uploadDir`; only `/api/v1/documents/upload` gets the larger body limit.
+  - Migrations 0002 (locations.is_active) and 0003 (document types/statuses).
+- `npm run check` passes (5,000+ tests).
+- **Next:** contracts → working schedules → attendance → time off → /me self-service → salary structures/rules → payruns/payslips/payments → inbox/notifications → onboarding/recruitment → dashboards.
 - Always run tests through `npm test` (`scripts/test.mjs`), never bare `npx vitest`. A lowercase `c:\` working directory (Git Bash, some editor runners) makes Vitest load itself twice, and every file then fails with "Cannot read properties of undefined (reading 'config')". The launcher upper-cases the drive letter first. One file: `npm test -- path/to/file.test.ts`.
 - npm 11 blocks dependency install scripts by default. New native or postinstall deps need `npm install-scripts approve <pkg>` (recorded in root `package.json` `allowScripts`).

@@ -36,6 +36,10 @@ export interface ApiConfig {
   maxJsonBytes: number;
   /** Business time zone for "today". */
   timeZone: string;
+  /** Folder for uploaded documents. The desktop app points it inside its data folder. */
+  uploadDir: string;
+  /** Largest document upload accepted. */
+  maxUploadBytes: number;
 }
 
 export const DEFAULT_CONFIG: ApiConfig = {
@@ -45,6 +49,8 @@ export const DEFAULT_CONFIG: ApiConfig = {
   loginWindowMs: 15 * 60 * 1000,
   maxJsonBytes: 1024 * 1024,
   timeZone: "Asia/Kolkata",
+  uploadDir: "data/uploads",
+  maxUploadBytes: 10 * 1024 * 1024,
 };
 
 export interface Logger extends ErrorLogger {

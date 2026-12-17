@@ -1,6 +1,7 @@
 /**
- * Response shapes for records that several modules return (employees, contracts, payslips).
- * Integers leave as decimal text through `format.ts`; dates stay `YYYY-MM-DD`; timestamps go ISO.
+ * Response shapes for records that several modules return (employees, contracts, payslip
+ * summaries, archive stamps). Integers leave as decimal text through `format.ts`; dates stay
+ * `YYYY-MM-DD`; timestamps go ISO. Also `tenthsPercent` for rates kept in tenths of a percent.
  */
 import type { schema } from "@peoplepay360/db";
 import { money, quantity, timestamp } from "./format.js";

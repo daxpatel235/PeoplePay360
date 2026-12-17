@@ -47,6 +47,13 @@ export const ROUTE_ACCESS: Record<string, Access> = {
   "POST /api/v1/employees/:id/status": "employee:update",
   "GET /api/v1/employees/:id/overview": "employee:read",
   "GET /api/v1/employees/:id/payroll-history": "payslip:read",
+
+  "GET /api/v1/documents": "employee:read",
+  "POST /api/v1/documents": "employee:update",
+  "POST /api/v1/documents/upload": "employee:update",
+  "GET /api/v1/documents/:id": "employee:read",
+  "GET /api/v1/documents/:id/file": "employee:read",
+  "POST /api/v1/documents/:id/status": "employee:update",
 };
 
 const SAMPLE_ID = "00000000-0000-4000-8000-000000000000";

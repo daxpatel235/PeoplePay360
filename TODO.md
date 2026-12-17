@@ -80,10 +80,21 @@ All tests green · lint 0 errors · `tsc` clean · build passes · the step's ch
 - [x] Audit log: append-only, secrets replaced, bank/IFSC/PAN masked, failed sign-ins recorded *(who changed salary, who opened documents)*
 - [x] Typed client: `hc<ApiRoutes>`, with a test that proves responses and bodies are typed *(if the API changes, the UI fails to compile instead of breaking for users)*
 
-### 5. Port each module, with its tests ⬜
-- [ ] Organization & settings · departments · employees · documents/uploads
-- [ ] Attendance & working schedules · leave types/requests/approvals
-- [ ] Salary structures/rules (save runs `validateFormula`; activating an archived rule is refused) · payruns (compute in `worker_threads` with progress) · payslips · inbox/mail · dashboards
+### 5. Port each module, with its tests 🔨
+Each module ships its routes, permission checks (listed in `routes.test.ts`), cross-company tests and audit entries. Old-code bugs found while porting: [OLD_APP_MAP §9.5](docs/OLD_APP_MAP.md).
+- [x] Organization: profile, departments, designations, locations (edit and deactivate are new; one headquarters; renames carried to employees; migration 0002)
+- [x] Employees: list/search, create, edit, archive/restore, terminate/reactivate, status, 360° overview, payroll history
+- [x] Documents and uploads: type checked by content, size limit, storage named from ids, audited download, HR review (statuses unified, migration 0003)
+- [ ] Contracts: create, edit, activate, terminate, cancel, duplicate, archive
+- [ ] Working schedules: days, weekly hours, duplicate, archive (refused while in use)
+- [ ] Attendance: self check-in/out, HR records and corrections, archive
+- [ ] Time off: leave types, allocations and balances, requests, approve/refuse by manager routing, cancel
+- [ ] Self-service routes (`/me/...`): own profile, attendance, leave, payslips, inbox, own documents
+- [ ] Salary structures and rules: formula checked on save (`validateFormula`), rule ordering, duplicate, archive (activating an archived rule is refused)
+- [ ] Payruns: eligibility, create, compute (in `worker_threads` with progress), validate, mark paid, cancel
+- [ ] Payslips: list, detail, "explain this salary", CSV export · Payments: list, update, CSV template and import
+- [ ] Inbox mail and notifications · Onboarding checklist and recruitment (jobs, candidates)
+- [ ] Dashboards, reports, the payroll simulator and the anomaly scan
 *(feature parity with the Python app; one module at a time keeps the risk low)*
 
 ### 6. Demo seed data ⬜

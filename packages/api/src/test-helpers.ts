@@ -1,7 +1,10 @@
 /**
  * Test fixtures: a migrated database with two companies, one user per role in each, a fake clock,
- * and a tiny cookie-keeping client around `app.request`.
+ * an upload folder next to the database, and a tiny cookie-keeping client around `app.request`
+ * (JSON or multipart bodies; JSON or raw-byte responses). `seedDepartment`, `seedEmployee` and
+ * `seedContract` insert rows directly, for module tests that need data the API isn't testing.
  */
+import { join } from "node:path";
 import { schema, type Db } from "@peoplepay360/db";
 import { migratedDatabase } from "@peoplepay360/db/test-helpers";
 import { ROLE_NAMES, type RoleName } from "@peoplepay360/shared";
@@ -66,7 +69,13 @@ export async function setupApi(config: Partial<ApiConfig> = {}): Promise<TestCon
   const clock = new FakeClock();
   const errors: string[] = [];
   const logger: Logger = { info: () => {}, error: (message) => errors.push(message) };
-  const app = createApp({ db: database.db, clock, config, logger });
+  // Uploads go next to the test database, so cleanup removes them too.
+  const app = createApp({
+    db: database.db,
+    clock,
+    config: { uploadDir: join(database.dir, "uploads"), ...config },
+    logger,
+  });
   return { app, db: database.db, clock, companyA, companyB, errors, cleanup: database.cleanup };
 }
 
@@ -86,7 +95,9 @@ export class Client {
     const h = init.headers as Record<string, string>;
     if (this.cookie) h.cookie = this.cookie;
     if (method !== "GET" && !("origin" in h)) h.origin = ORIGIN;
-    if (body !== undefined) {
+    if (body instanceof FormData) {
+      init.body = body; // fetch sets the multipart boundary itself
+    } else if (body !== undefined) {
       h["content-type"] = "application/json";
       init.body = typeof body === "string" ? body : JSON.stringify(body);
     }
@@ -96,11 +107,15 @@ export class Client {
       const pair = setCookie.split(";")[0]!;
       this.cookie = pair.endsWith("=") ? null : pair;
     }
-    const text = await res.text();
+    const isJson = res.headers.get("content-type")?.includes("application/json") ?? false;
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const text = isJson ? new TextDecoder().decode(bytes) : "";
     return {
       status: res.status,
       headers: res.headers,
       body: text ? (JSON.parse(text) as Record<string, unknown>) : null,
+      /** The raw body, for downloads. */
+      bytes,
     };
   }
 

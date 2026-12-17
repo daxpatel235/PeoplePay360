@@ -1,6 +1,8 @@
 /**
  * Domain enumerations shared by the UI, the API and the database CHECK constraints.
  * Values match the old Python app (`models/enums.py`) so golden data and seeds port 1:1.
+ * One deliberate exception: document types and statuses, where the old app disagreed with itself
+ * (see DOCUMENT_STATUSES).
  */
 
 /**
@@ -96,10 +98,15 @@ export const DOCUMENT_TYPES = [
   "TAX_FORM",
   "RESUME",
   "CERTIFICATE",
+  "OTHER",
 ] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 
-export const DOCUMENT_STATUSES = ["VERIFIED", "PENDING_REVIEW", "EXPIRED"] as const;
+/**
+ * The old model listed VERIFIED / PENDING_REVIEW / EXPIRED while its router and UI used
+ * PENDING_VERIFICATION and REJECTED. One list now; an uploaded file starts in PENDING_REVIEW.
+ */
+export const DOCUMENT_STATUSES = ["PENDING_REVIEW", "VERIFIED", "REJECTED", "EXPIRED"] as const;
 export type DocumentStatus = (typeof DOCUMENT_STATUSES)[number];
 
 export const NOTIFICATION_TYPES = ["ALERT", "LEAVE", "PAYROLL", "TASK"] as const;

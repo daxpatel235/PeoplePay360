@@ -1,6 +1,8 @@
 /**
  * The Hono application. Routes live under `/api/v1`; `/health` sits outside it. The same app serves
  * the desktop window (127.0.0.1) and, in Host mode, phones on the office network.
+ * Every API request passes secure headers, `no-store`, a body-size limit (1 MiB JSON; the document
+ * upload alone may carry a file), cross-site write refusal and session loading, in that order.
  */
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -18,6 +20,7 @@ import {
 import { ApiError, errorHandler } from "./errors.js";
 import { auditRoutes } from "./routes/audit.js";
 import { authRoutes } from "./routes/auth.js";
+import { documentRoutes, UPLOAD_PATH } from "./routes/documents.js";
 import { employeeRoutes } from "./routes/employees.js";
 import { organizationRoutes } from "./routes/organization.js";
 import type { Db } from "@peoplepay360/db";
@@ -39,7 +42,8 @@ function buildApi() {
     .route("/auth", authRoutes)
     .route("/audit-logs", auditRoutes)
     .route("/organization", organizationRoutes)
-    .route("/employees", employeeRoutes);
+    .route("/employees", employeeRoutes)
+    .route("/documents", documentRoutes);
 }
 
 /** The route tree, for the typed client (`hc<AppType>`). */
@@ -72,15 +76,14 @@ export function createApp(options: CreateAppOptions) {
     // Salaries and personal data: never cached by the browser or a proxy.
     c.header("Cache-Control", "no-store");
   });
-  app.use(
-    "/api/*",
-    bodyLimit({
-      maxSize: config.maxJsonBytes,
-      onError: () => {
-        throw new ApiError(413, "PAYLOAD_TOO_LARGE", "The request is too large.");
-      },
-    }),
-  );
+  // JSON bodies are capped at 1 MiB. Only the document upload may be larger: the file limit plus
+  // room for the form's other fields. The upload service then enforces the exact file limit.
+  const tooLarge = () => {
+    throw new ApiError(413, "PAYLOAD_TOO_LARGE", "The request is too large.");
+  };
+  const jsonLimit = bodyLimit({ maxSize: config.maxJsonBytes, onError: tooLarge });
+  const uploadLimit = bodyLimit({ maxSize: config.maxUploadBytes + 64 * 1024, onError: tooLarge });
+  app.use("/api/*", (c, next) => (c.req.path === UPLOAD_PATH ? uploadLimit : jsonLimit)(c, next));
   app.use("/api/*", clientIp, sameOriginWrites, loadSession);
   app.route("/api/v1", buildApi());
   return app;

@@ -329,3 +329,13 @@ Each one changes pay amounts, so it stays until the owner decides. Every one is 
 8. An employee's department was free text. It must now be an existing, active department of the company (stored in the list's spelling). The job position stays free text but takes a designation's spelling when it matches one.
 9. A manager could be an archived employee. Refused now. Terminate/reactivate on an archived employee are refused too (restore first).
 10. The overview's "approved days" added day-based and hour-based leave together. Days and hours are now reported separately, and cancelled allocations are left out of the balance list.
+
+**Documents** (`routers/documents.py`, `services/document_storage.py`)
+1. The type check trusted the extension and the browser's content type, and `application/octet-stream` was accepted for every extension, so a program renamed to `.pdf` was stored. The file's first bytes must now match its extension (PDF, PNG, JPEG, WebP, ZIP for .docx/.xlsx, OLE for .doc/.xls, valid UTF-8 text for .txt/.csv).
+2. Statuses disagreed: the model allowed VERIFIED / PENDING_REVIEW / EXPIRED, while the router and UI used PENDING_VERIFICATION and REJECTED. One list now (PENDING_REVIEW, VERIFIED, REJECTED, EXPIRED), enforced by the database (migration 0003).
+3. Uploads defaulted to the type "OTHER", which wasn't in the type list. OTHER is now a real type, and every type is checked.
+4. Files were written straight to their final name, so a crash mid-write left half a document. They are written to a temporary name and renamed.
+5. Downloads weren't audited. Every download now writes `employee.document.download` (who opened which ID proof).
+6. The download name was the document name without its extension (so "Aadhaar" downloaded with no type), and non-ASCII names had no RFC 5987 form. The stored extension is added, with an ASCII fallback and the exact UTF-8 name.
+7. Files could be attached to archived employees. Refused now.
+8. The old app had no request-size limit at all (only the 10 MB file check, after the body was read). Now JSON routes are capped at 1 MiB before reading, and only the upload route is allowed up to the file limit.

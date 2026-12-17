@@ -28,6 +28,19 @@ export const documentCreateSchema = z.strictObject({
 });
 export type DocumentCreate = z.output<typeof documentCreateSchema>;
 
+/**
+ * The text fields sent with an uploaded file (multipart form). The file itself is checked by the
+ * server: extension, size and content. The name defaults to the file's own name.
+ */
+export const documentUploadSchema = z.strictObject({
+  employeeId: id(),
+  documentType: z.enum(DOCUMENT_TYPES).default("OTHER"),
+  documentName: optionalText(255),
+  expiryDate: optionalDate(),
+  notes: optionalText(2000),
+});
+export type DocumentUpload = z.output<typeof documentUploadSchema>;
+
 /** HR verifies or rejects a submitted document. */
 export const documentStatusSchema = z.strictObject({
   status: z.enum(DOCUMENT_STATUSES),

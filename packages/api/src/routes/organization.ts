@@ -1,6 +1,7 @@
 /**
  * Organization routes: the company profile and its departments, designations and locations.
- * Reading needs `organization:read` (the profile only a session); changes need `organization:manage`.
+ * Any signed-in user may read the profile; the lists need `organization:read`; every change needs
+ * `organization:manage`.
  */
 import {
   departmentCreateSchema,

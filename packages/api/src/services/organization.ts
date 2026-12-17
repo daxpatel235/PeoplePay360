@@ -1,8 +1,8 @@
 /**
- * Company profile, departments, designations and locations (old `routers/organization.py`).
- * New compared with the old app: edit and deactivate (it could only create), case-insensitive
- * duplicate checks with field messages, designations must name a real department, renames carry
- * over to current employees, and only one location can be the headquarters.
+ * Organization rules and queries: company profile, departments, designations, locations.
+ * Case-insensitive duplicates, real departments for designations, renames carried over, one headquarters.
+ *
+ * Old `routers/organization.py` could only create these; edit and deactivate are new.
  */
 import { schema, type Db } from "@peoplepay360/db";
 import type {

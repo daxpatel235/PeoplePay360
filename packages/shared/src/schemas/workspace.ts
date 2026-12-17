@@ -1,4 +1,7 @@
-/** Documents, onboarding and recruitment. Old `routers/documents.py`, `onboarding.py`, `recruitment.py`. */
+/**
+ * Bodies for documents (record, upload fields, review), onboarding tasks, jobs and candidates.
+ * No body ever carries a file path: files arrive only through the upload route.
+ */
 import { z } from "zod";
 import {
   CANDIDATE_STATUSES,

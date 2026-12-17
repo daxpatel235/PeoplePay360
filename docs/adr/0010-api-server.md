@@ -1,3 +1,7 @@
+<!--
+ADR 0010: API server conventions: createApp with injected deps, { data } / { error } envelopes.
+Sessions, cross-site protection, domain:action permissions, the route-access test and company scoping.
+-->
 # 0010: API server conventions
 
 **Status:** Accepted, 16 Dec 2026

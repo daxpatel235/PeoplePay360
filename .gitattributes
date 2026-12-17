@@ -1,3 +1,6 @@
+# How git stores line endings and binary files.
+# Text is normalised to LF; .bat and .ps1 keep CRLF for Windows; PNG, ICO and WOFF2 are binary.
+
 * text=auto eol=lf
 *.bat text eol=crlf
 *.ps1 text eol=crlf

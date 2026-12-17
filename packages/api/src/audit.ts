@@ -1,5 +1,5 @@
 /**
- * Audit log (old `services/audit_service.py`): who did what to which record. Append-only.
+ * Append-only audit log (old `services/audit_service.py`): who did what to which record, and when.
  * Secrets never enter it; bank account, IFSC and PAN keep only their last four characters.
  */
 import { schema, type Db } from "@peoplepay360/db";

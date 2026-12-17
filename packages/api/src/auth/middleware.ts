@@ -1,6 +1,8 @@
 /**
  * Request middleware: client address, cross-site write refusal, session loading and permission
- * checks. Routes declare what they need with `requireAuth` or `requirePermission(...)`.
+ * checks.
+ * Routes declare `requireAuth` or `requirePermission(...)`; `scopeOf` gives services the caller's
+ * company.
  */
 import { getConnInfo } from "@hono/node-server/conninfo";
 import type { Permission } from "@peoplepay360/shared";

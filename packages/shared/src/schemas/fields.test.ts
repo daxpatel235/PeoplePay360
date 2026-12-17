@@ -1,3 +1,4 @@
+/** Tests for the field builders: exact money/percent/quantity text, dates, times, PAN, IFSC, emails. */
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {

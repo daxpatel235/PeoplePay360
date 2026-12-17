@@ -1,3 +1,4 @@
+/** Tests for payrun validation: blockers, errors and warnings for each payslip problem. */
 import { describe, expect, it } from "vitest";
 import { validatePayrun, type PayslipToValidate } from "./validation.js";
 

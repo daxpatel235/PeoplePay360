@@ -1,3 +1,4 @@
+/** Payroll tables: salary structures and rules, payruns, payslips and lines, payments, email delivery logs. */
 import {
   COMPUTATION_TYPES,
   PAYMENT_METHODS,

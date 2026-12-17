@@ -1,3 +1,4 @@
+/** Tests for response formatting: stored integers back to exact decimal text. */
 import { describe, expect, it } from "vitest";
 import { money, percent, quantity, timestamp } from "./format.js";
 

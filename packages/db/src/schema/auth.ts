@@ -1,3 +1,4 @@
+/** Tables for tenants and access: organizations, users, user roles, sessions (signed-in devices) and the audit log. */
 import { ROLE_NAMES, type RoleName } from "@peoplepay360/shared";
 import { sql } from "drizzle-orm";
 import {

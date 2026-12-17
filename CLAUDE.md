@@ -22,6 +22,9 @@ This is a **fresh TypeScript rewrite** of an older Python + Next.js app (the ref
 - **Ask the owner** before any step marked ❓ in TODO.md, and before changing a decision in TECH_STACK.md.
 - **Never commit or push** unless the owner asks. Never put the owner's email or personal details into external requests.
 - After each step: run `npm run check` (lint + typecheck + test). Tick the box in TODO.md and change the step's mark (⬜ → 🔨 → ✅).
+- **Every file starts with a header comment** (`/** … */`; a docstring in Python) that says what the file is. Commit messages are built from these headers:
+  - Stage the files, then run `npm run commit:describe -- --subject "…" --commit`. That's `scripts/describe-commit.mjs`; preview without committing by leaving out `--commit`.
+  - Each commit gets its own subject. Never reuse a generic one.
 - Also after each step: update `software.md`, the local developer log (gitignored, never pushed). Record what was built, the problems found and how each was solved, and the features added.
 - Port module by module, **with tests**. The payroll engine must match the old Python output to the paisa (golden tests).
 - Money is **integer paise**. Round half-up only at line level. Never use floats for money.

@@ -1,3 +1,4 @@
+/** drizzle-kit config: where the schema lives and where generated SQLite migrations are written. */
 import { defineConfig } from "drizzle-kit";
 
 // `npm run db:generate` turns schema changes into a new SQL migration in ./drizzle.

@@ -1,3 +1,4 @@
+/** HR tables: working schedules and days, employees, contracts, attendance, time-off types, allocations and requests. */
 import {
   ALLOCATION_STATUSES,
   ATTENDANCE_STATUSES,

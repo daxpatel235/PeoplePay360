@@ -1,3 +1,4 @@
+/** Test helpers: a fresh, fully migrated database in a temporary folder. */
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

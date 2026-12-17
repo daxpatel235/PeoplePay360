@@ -1,3 +1,4 @@
+/** Every shared zod schema, plus the `fields` builders namespace. */
 export * from "./attendance.js";
 export * from "./auth.js";
 export * from "./common.js";

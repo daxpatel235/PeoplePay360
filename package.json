@@ -19,7 +19,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run lint && npm run typecheck && npm run test",
-    "db:generate": "npm run db:generate -w @peoplepay360/db"
+    "db:generate": "npm run db:generate -w @peoplepay360/db",
+    "commit:describe": "node scripts/describe-commit.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

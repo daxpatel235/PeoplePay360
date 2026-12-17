@@ -1,3 +1,4 @@
+/** Tests for openDatabase(): pragmas (WAL, foreign keys, busy timeout) and refusing a damaged file. */
 import Database from "better-sqlite3";
 import { openSync, readFileSync, writeSync, closeSync } from "node:fs";
 import { join } from "node:path";

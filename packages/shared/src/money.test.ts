@@ -1,3 +1,4 @@
+/** Tests for the paise money helpers: parsing, half-up rounding, Indian grouping, proration and overflow. */
 import { describe, expect, it } from "vitest";
 import {
   addPaise,

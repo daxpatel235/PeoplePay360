@@ -1,4 +1,5 @@
-﻿import { describe, expect, it } from "vitest";
+/** Tests for every form/API schema: strict bodies, no organizationId, no defaults on update, exact conversions. */
+import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import * as schemas from "./index.js";
 import {

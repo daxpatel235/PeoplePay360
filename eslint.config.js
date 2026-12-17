@@ -1,3 +1,4 @@
+/** ESLint flat config for the whole monorepo: recommended JS + typescript-eslint rules, no `any`, strict equality. */
 import js from "@eslint/js";
 import globals from "globals";
 import tseslint from "typescript-eslint";

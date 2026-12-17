@@ -1,3 +1,4 @@
+/** Tests for error classification: API, zod, payroll and SQLite errors become the right status and envelope; unknown errors never leak. */
 import {
   InvalidSalaryRuleError,
   NoApplicableContractError,

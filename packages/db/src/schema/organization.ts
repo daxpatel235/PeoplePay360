@@ -1,3 +1,4 @@
+/** Organization settings tables: departments, designations and locations. */
 import { sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { bool, id, organizationId, timestamps } from "./columns.js";
 

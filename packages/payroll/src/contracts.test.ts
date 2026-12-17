@@ -1,3 +1,4 @@
+/** Tests for contract resolution: payable states, leavers, renewals, tie-breaks, concurrent contracts, overlap detection. */
 import type { ContractStatus } from "@peoplepay360/shared";
 import { describe, expect, it } from "vitest";
 import {

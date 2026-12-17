@@ -1,3 +1,4 @@
+/** Public entry point of @peoplepay360/payroll: the pure payroll engine, formula language and payrun validation. */
 export * from "./errors.js";
 export * from "./dates.js";
 export {

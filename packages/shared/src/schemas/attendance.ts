@@ -1,4 +1,4 @@
-﻿/**
+/**
  * Working schedules and attendance. Old `schemas/hr.py`, with the day checks of
  * `services/schedule_service.py` moved here so the form shows them before saving.
  */

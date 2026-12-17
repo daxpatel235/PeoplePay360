@@ -1,3 +1,7 @@
+<!--
+Ready-to-paste prompts for the remaining work, written for an AI coding assistant.
+Run modes, backups, joining devices, the Windows build, holidays and Indian statutory payroll (PF, ESI, PT, TDS).
+-->
 # PeoplePay360: prompts for the remaining work
 
 Paste these into an AI coding assistant (Claude Code, Cursor, Copilot Chat, ...)

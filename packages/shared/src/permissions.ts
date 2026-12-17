@@ -1,7 +1,8 @@
 /**
  * The permission matrix (old `core/permissions.py`), in one naming style: `domain:action`.
- * The server enforces it; the UI uses it only to hide what the user can't do.
+ * Self-service, shared reads, people writes, money writes and admin-only sets, and each role's set.
  *
+ * The server enforces it; the UI uses it only to hide what the user can't do.
  * HR_MANAGER owns PEOPLE, HR_PAYROLL_MANAGER owns MONEY. Both read across the line, neither writes
  * across it, and only ADMIN spans both. The invariants are asserted in `permissions.test.ts`.
  */

@@ -1,4 +1,7 @@
-/** Reading the audit log (Admin only). */
+/**
+ * Audit log route: a paged list of the company's audit entries (Admin only, `audit:read`).
+ * Filters by action, entity type and entity id; newest first.
+ */
 import { listQuerySchema } from "@peoplepay360/shared";
 import { Hono } from "hono";
 import { z } from "zod";

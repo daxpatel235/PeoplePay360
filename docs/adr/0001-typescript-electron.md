@@ -1,3 +1,7 @@
+<!--
+ADR 0001: TypeScript for UI, server, payroll engine and desktop shell, inside Electron.
+Why the Python + Next.js version was replaced, and what that costs and gains.
+-->
 # 0001: TypeScript everywhere, inside Electron
 
 **Status:** Accepted, 14 Dec 2026

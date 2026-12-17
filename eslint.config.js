@@ -1,5 +1,6 @@
 /**
- * ESLint flat config for the whole monorepo: recommended JS + typescript-eslint rules, no `any`, strict equality.
+ * ESLint flat config for the whole monorepo: recommended JS + typescript-eslint rules, no `any`,
+ * strict equality.
  * Build output and node_modules are ignored; `npm run lint` runs it, locally and in CI.
  */
 import js from "@eslint/js";

@@ -1,6 +1,6 @@
 /**
- * The typed client (`hc<ApiRoutes>`): the UI calls the API through it, so renaming a route or
- * changing a body breaks the UI's compile instead of breaking users.
+ * Tests for the typed client (`hc<ApiRoutes>`) that the UI will use.
+ * Proves responses and bodies are typed, so a route change breaks the compile, not the users.
  */
 import { hc } from "hono/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

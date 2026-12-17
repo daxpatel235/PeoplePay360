@@ -1,4 +1,8 @@
-/** Tests for every form/API schema: strict bodies, no organizationId, no defaults on update, exact conversions. */
+/**
+ * Tests for every form and API schema.
+ * Strict bodies, no `organizationId`, no defaults on update, exact conversions and each domain's
+ * rules.
+ */
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import * as schemas from "./index.js";

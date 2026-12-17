@@ -1,3 +1,7 @@
+<!--
+The "offline cloud": one host PC serves phones and laptops over the office Wi-Fi, no internet.
+Who uses it, how, the use-case list for the report, limitations and what is built so far.
+-->
 # PeoplePay360 Local Cloud: how it works, who uses it, use cases
 
 ## 1. What "offline cloud" means here

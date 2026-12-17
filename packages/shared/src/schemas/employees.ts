@@ -1,9 +1,11 @@
 /**
- * Employees and contracts. Old `schemas/hr.py`.
+ * Bodies for employees and contracts: create, edit, own-profile edit, terminate and status changes.
+ * Status moves only through the lifecycle bodies; wages are decimal text turned into paise.
  *
- * Pattern used by every domain file: a `…Fields` shape **without defaults**; the create schema
- * adds defaults, the update schema is `.partial()` of the fields. (zod keeps `.default()` inside
- * `.partial()`, so an update built from the create schema would silently reset fields.)
+ * Old `schemas/hr.py`. Pattern used by every domain file: a `…Fields` shape **without defaults**;
+ * the create schema adds defaults, the update schema is `.partial()` of the fields. (zod keeps
+ * `.default()` inside `.partial()`, so an update built from the create schema would silently
+ * reset fields.)
  */
 import { z } from "zod";
 import { CONTRACT_STATUSES, EMPLOYEE_STATUSES, EMPLOYEE_TYPES, WAGE_TYPES } from "../enums.js";

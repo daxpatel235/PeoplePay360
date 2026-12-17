@@ -1,6 +1,6 @@
 /**
- * Calendar dates as `YYYY-MM-DD` strings (local business dates, no time zone), matching the
- * database. ISO strings compare correctly with `<` / `>`, so ranges need no conversion.
+ * Calendar dates as `YYYY-MM-DD` strings (local business dates, no time zone), as in the database.
+ * Day numbers, weekdays (Monday = 0), min/max, inclusive day counts and range overlap.
  */
 
 export type IsoDate = string;

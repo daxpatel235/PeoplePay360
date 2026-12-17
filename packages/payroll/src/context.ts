@@ -1,8 +1,8 @@
 /**
- * Builds the calculation context for one employee and period (old `engines/context.py`):
- * working days, the employment window, attendance, approved leave, the monthly wage and the
- * warnings. Pure: the caller loads the rows; this module only computes.
+ * Builds the calculation context for one employee and period (old `engines/context.py`).
+ * Working days, employment window, attendance, approved leave, monthly wage, variables and warnings.
  *
+ * Pure: the caller loads the rows; this module only computes.
  * Every bare `quantize()` of the old code (wage ÷ 12, leave split, attendance ratio) rounds
  * half-even, and is mirrored with `quantizeHalfEven`, so results match to the paisa.
  */

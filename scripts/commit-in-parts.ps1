@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-  Commits the project in small, logical parts and pushes them to GitHub, a few at a time.
+  Uploads the project to GitHub in small, logical commits, a few at a time.
+  Skips parts already on the branch (matched by subject) and pushes each commit right after making it.
 
 .DESCRIPTION
   Each run commits the next part(s) that are not on the branch yet (matched by commit subject),

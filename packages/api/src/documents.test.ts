@@ -1,7 +1,6 @@
 /**
- * Tests for the documents API: upload with type and content checks, metadata-only records,
- * download with safe headers and an audit entry, HR review, filters, permissions and the second
- * company that must never see or fetch another company's files.
+ * Tests for the documents API (13).
+ * Uploads, refused files, size limits, byte-exact downloads with headers and audit, review, isolation.
  */
 import { schema } from "@peoplepay360/db";
 import { eq } from "drizzle-orm";

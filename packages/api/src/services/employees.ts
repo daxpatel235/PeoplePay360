@@ -1,7 +1,8 @@
 /**
- * Employees (old `services/employee_service.py`): directory, create, edit, and the reversible
- * lifecycle that replaces delete (archive/restore, terminate/reactivate, status), plus the
- * 360° overview and payroll history. Every query is scoped to the caller's company.
+ * Employee rules and queries: directory, create/edit checks and the lifecycle that replaces delete.
+ * Terminate closes or cancels contracts; also the 360-degree overview and payroll history.
+ *
+ * Ported from the old `services/employee_service.py`. Every query is scoped to the caller's company.
  */
 import { schema, type Db } from "@peoplepay360/db";
 import { detectOverlaps } from "@peoplepay360/payroll";

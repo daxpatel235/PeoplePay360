@@ -1,6 +1,7 @@
 /**
- * Employee routes (old `routers/employees.py`): directory, create, edit, the 360° overview,
- * payroll history, and the lifecycle actions that replace delete. There is no DELETE route.
+ * Employee routes (11): directory, create, read, edit, archive/restore, terminate/reactivate,
+ * status.
+ * Also the 360-degree overview and payroll history (needs payslip:read). There is no DELETE route.
  */
 import {
   archiveSchema,

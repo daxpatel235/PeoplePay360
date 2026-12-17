@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Writes a commit message by reading the changed files themselves, so every commit describes each
- * file in its own words instead of one generic line.
+ * Builds a commit message from the changed files' header comments, one line per file.
+ * Also prints or writes a two-line-per-file catalog (`--catalog`). Usage is listed below.
  *
  * Where each file's description comes from:
  * - TS/JS: the header comment at the top of the file (every source file starts with one).

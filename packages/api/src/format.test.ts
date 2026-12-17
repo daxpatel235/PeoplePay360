@@ -1,4 +1,7 @@
-/** Tests for response formatting: stored integers back to exact decimal text. */
+/**
+ * Tests for response formatting.
+ * Stored integers come back as exact decimal text; null stays null.
+ */
 import { describe, expect, it } from "vitest";
 import { money, percent, quantity, timestamp } from "./format.js";
 

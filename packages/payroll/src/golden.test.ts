@@ -1,8 +1,10 @@
 /**
  * Golden tests: the new engine must reproduce the OLD Python engine exactly, to the paisa.
- * Data comes from `golden/generate.py`, which ran the old app's own code on 500 generated payslips
- * (every wage type, schedule, contract situation, attendance status and leave shape) and 4,000
- * formulas. Regenerate it only when the old engine changes.
+ * 500 generated payslips and 4,000 formulas from `golden/*.json`: every line, total, warning, error.
+ *
+ * The data comes from `golden/generate.py`, which ran the old app's own code (every wage type,
+ * schedule, contract situation, attendance status and leave shape). Regenerate it only when the
+ * old engine changes.
  */
 import { readFileSync } from "node:fs";
 import {

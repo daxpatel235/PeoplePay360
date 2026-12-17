@@ -1,8 +1,6 @@
 /**
- * Test fixtures: a migrated database with two companies, one user per role in each, a fake clock,
- * an upload folder next to the database, and a tiny cookie-keeping client around `app.request`
- * (JSON or multipart bodies; JSON or raw-byte responses). `seedDepartment`, `seedEmployee` and
- * `seedContract` insert rows directly, for module tests that need data the API isn't testing.
+ * Test fixtures: two companies with one user per role, a fake clock and an upload folder.
+ * A cookie-keeping client (JSON or multipart, raw bytes back) and `seedDepartment`/`Employee`/`Contract`.
  */
 import { join } from "node:path";
 import { schema, type Db } from "@peoplepay360/db";

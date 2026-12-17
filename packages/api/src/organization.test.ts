@@ -1,7 +1,6 @@
 /**
- * Tests for the organization module: profile, departments, designations and locations, including
- * duplicate checks, renames carried to employees, one headquarters, audit entries and the second
- * company that must stay invisible.
+ * Tests for the organization module (22).
+ * Duplicates, renames, headquarters, counts, paging, audit entries; the other company always gets 404.
  */
 import { schema } from "@peoplepay360/db";
 import { eq } from "drizzle-orm";

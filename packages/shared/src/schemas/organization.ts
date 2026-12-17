@@ -1,7 +1,8 @@
 /**
- * Company profile, departments, designations and locations. Old `routers/organization.py`.
- * The old app could only create these; edits, renames and deactivation are new, so every domain
- * has a create schema (with defaults) and an update schema (`.partial()` of the fields, no defaults).
+ * Bodies for the company profile, departments, designations and locations.
+ * A create schema with defaults and an update schema without defaults for each.
+ *
+ * Old `routers/organization.py` could only create these; edits, renames and deactivation are new.
  */
 import { z } from "zod";
 import { optionalText, requiredText } from "./fields.js";

@@ -1,4 +1,8 @@
-/** Public entry point of @peoplepay360/payroll: the pure payroll engine, formula language and payrun validation. */
+/**
+ * Public entry point of @peoplepay360/payroll, the pure payroll engine (no database, no I/O).
+ * Exports decimals, dates, schedules, contract resolution, formulas, the engine, payslips and
+ * validation.
+ */
 export * from "./errors.js";
 export * from "./dates.js";
 export {

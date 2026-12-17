@@ -1,7 +1,6 @@
 /**
- * Tests for the employee module: directory search and filters, create/edit checks (department,
- * duplicates, managers, schedules), the archive/terminate/reactivate/status lifecycle with its
- * contract side effects, the 360° overview, payroll history, audit entries and company isolation.
+ * Tests for the employee module (25).
+ * Checks, search, lifecycle and contract side effects, overview figures, payroll history, isolation.
  */
 import { schema } from "@peoplepay360/db";
 import { eq } from "drizzle-orm";

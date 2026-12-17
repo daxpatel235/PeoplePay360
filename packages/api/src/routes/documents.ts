@@ -1,7 +1,8 @@
 /**
- * Employee document routes: list, metadata-only records, file upload (multipart), download and
- * HR review. Reading needs `employee:read`; adding and reviewing need `employee:update`.
- * Employees reach their own documents through the self-service routes (/me), not here.
+ * Document routes (6): list, metadata-only record, multipart upload, read, download, HR review.
+ * Reading needs `employee:read`, adding and reviewing `employee:update`; downloads are attachments.
+ *
+ * Employees will reach their own documents through the self-service routes (/me), not here.
  */
 import {
   DOCUMENT_STATUSES,

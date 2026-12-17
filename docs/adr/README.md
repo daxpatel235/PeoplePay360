@@ -1,3 +1,7 @@
+<!--
+Index of the architecture decision records: short notes on why the big choices were made.
+Lists ADRs 0001-0010; a changed decision gets a new record, and history is never edited.
+-->
 # Architecture decision records
 
 Short notes on **why** the big choices were made. Each one has: context, decision, consequences.

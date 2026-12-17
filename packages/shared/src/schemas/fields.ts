@@ -1,5 +1,6 @@
 /**
  * Field building blocks for every form and API body.
+ * Decimal text in, exact integers out (paise, milli-percent, hundredths); dates, times, PAN, IFSC.
  *
  * Wire rules (ADR 0008):
  * - Money, percentages and hours/days travel as **decimal text** ("30000.00", "12.5", "7.50") and

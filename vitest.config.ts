@@ -1,4 +1,7 @@
-/** Vitest config: runs every `*.test.ts` under packages/ and apps/ in Node. */
+/**
+ * Vitest config: runs every `*.test.ts` under packages/ and apps/ in Node.
+ * Start it through `npm test` (scripts/test.mjs), which fixes the Windows drive-letter case first.
+ */
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({

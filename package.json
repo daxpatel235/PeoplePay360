@@ -14,8 +14,8 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc",
-    "test": "vitest run",
-    "test:watch": "vitest",
+    "test": "node scripts/test.mjs run",
+    "test:watch": "node scripts/test.mjs watch",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "check": "npm run lint && npm run typecheck && npm run test",

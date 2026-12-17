@@ -26,6 +26,7 @@ This is a **fresh TypeScript rewrite** of an older Python + Next.js app (the ref
   - Stage the files, then run `npm run commit:describe -- --subject "…" --commit`. That's `scripts/describe-commit.mjs`; preview without committing by leaving out `--commit`.
   - Each commit gets its own subject. Never reuse a generic one.
 - Also after each step: update `software.md`, the local developer log (gitignored, never pushed). Record what was built, the problems found and how each was solved, and the features added.
+  Then refresh its file catalog (two lines per file, built from the headers) with `npm run commit:describe -- --catalog --write`.
 - Port module by module, **with tests**. The payroll engine must match the old Python output to the paisa (golden tests).
 - Money is **integer paise**. Round half-up only at line level. Never use floats for money.
 - Every DB query is scoped by `organization_id`. Nothing is hard-deleted (archive instead).
@@ -64,5 +65,5 @@ This is a **fresh TypeScript rewrite** of an older Python + Next.js app (the ref
   - Permissions: `packages/shared/src/permissions.ts` (`domain:action`). The DB has a new `sessions` table (migration 0001).
 - `npm run check` passes (4,900+ tests).
 - **Next:** Phase 1 step 5: port the modules (organization → employees → contracts/schedules → attendance → time off → salary structures/rules → payruns/payslips/payments → inbox/notifications → dashboards).
-- Vitest sometimes fails a whole file at load ("reading 'config'" / "failed to find the runner") right after files are written. It looks like the editor running tests at the same moment. A re-run passes, and ten back-to-back runs were clean.
+- Always run tests through `npm test` (`scripts/test.mjs`), never bare `npx vitest`. A lowercase `c:\` working directory (Git Bash, some editor runners) makes Vitest load itself twice, and every file then fails with "Cannot read properties of undefined (reading 'config')". The launcher upper-cases the drive letter first. One file: `npm test -- path/to/file.test.ts`.
 - npm 11 blocks dependency install scripts by default. New native or postinstall deps need `npm install-scripts approve <pkg>` (recorded in root `package.json` `allowScripts`).

@@ -1,3 +1,6 @@
+# GitHub Actions CI: runs on every push to main and every pull request, on Windows with Node 26.
+# npm ci, Prettier check, ESLint, tsc, Vitest, then fails if the schema changed without a migration.
+
 name: CI
 
 on:

@@ -1,4 +1,7 @@
-/** Every shared zod schema, plus the `fields` builders namespace. */
+/**
+ * Every shared zod schema, re-exported, plus the `fields` builders namespace.
+ * One import for the UI forms and the API's request validation.
+ */
 export * from "./attendance.js";
 export * from "./auth.js";
 export * from "./common.js";

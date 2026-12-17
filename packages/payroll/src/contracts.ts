@@ -1,7 +1,8 @@
 /**
- * Period-aware contract resolution (old `services/contract_resolver.py`). Payroll never assumes
- * "the current contract": the one that applies is derived from the contract history, and truly
- * ambiguous cases fail loudly.
+ * Period-aware contract resolution (old `services/contract_resolver.py`).
+ * Payable statuses, joiners and leavers, renewals and tie-breaks; truly overlapping contracts fail.
+ *
+ * Payroll never assumes "the current contract": the one that applies is derived from the history.
  */
 import type { ContractStatus } from "@peoplepay360/shared";
 import { daysInclusive, maxDate, minDate, type IsoDate } from "./dates.js";

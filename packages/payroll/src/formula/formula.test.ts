@@ -1,4 +1,7 @@
-/** Tests for the formula language: exact arithmetic, Python precedence and rounding, safety refusals, syntax errors. */
+/**
+ * Tests for the formula language.
+ * Exact arithmetic, Python precedence and rounding, safety refusals and syntax errors.
+ */
 import { describe, expect, it } from "vitest";
 import { dec, type Dec } from "../decimal.js";
 import { FormulaError } from "../errors.js";

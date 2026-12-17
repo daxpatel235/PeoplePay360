@@ -1,6 +1,6 @@
 /**
- * Working schedules and attendance. Old `schemas/hr.py`, with the day checks of
- * `services/schedule_service.py` moved here so the form shows them before saving.
+ * Bodies for working schedules (with their days) and attendance records and corrections.
+ * The schedule day checks from the old `schedule_service.py` run in the form, before saving.
  */
 import { z } from "zod";
 import { ATTENDANCE_STATUSES, SCHEDULE_TYPES } from "../enums.js";

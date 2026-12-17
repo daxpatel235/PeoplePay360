@@ -1,4 +1,7 @@
-/** Sign-in and password bodies. Old `schemas/auth.py` (registration is replaced by the setup wizard, step 13). */
+/**
+ * Sign-in and password-change bodies (old `schemas/auth.py`).
+ * The new password has length limits, can't be only spaces and must differ from the current one.
+ */
 import { z } from "zod";
 import { email } from "./fields.js";
 

@@ -1,9 +1,10 @@
 /**
- * Response envelope and typed request validation.
+ * Response envelope helpers and typed request validation.
+ * `page()` for lists; `jsonBody()` and `queryParams()` give the client the zod input, the handler the output.
  *
  * - Success: `{ data }`; lists: `{ data: { items, total, page, pageSize, totalPages } }`.
- * - Bodies and query strings are parsed by the shared zod schemas. The typed client sees the
- *   schema's *input* (decimal text), the handler gets its *output* (paise, milli, x100).
+ * - The typed client sees the schema's *input* (decimal text), the handler gets its *output*
+ *   (paise, milli, x100).
  */
 import type { MiddlewareHandler } from "hono";
 import { validator } from "hono/validator";

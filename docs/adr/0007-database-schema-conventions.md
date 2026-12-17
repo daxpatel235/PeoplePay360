@@ -1,3 +1,7 @@
+<!--
+ADR 0007: column conventions (UUID text ids, epoch-ms timestamps, paise/milli/x100 integers, CHECKs).
+And every deliberate change from the old schema, with the reason for each.
+-->
 # 0007: Database schema conventions and changes from the old app
 
 **Status:** Accepted, 14 Dec 2026

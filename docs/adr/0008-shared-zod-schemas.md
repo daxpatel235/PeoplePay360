@@ -1,3 +1,7 @@
+<!--
+ADR 0008: one zod schema per form and API body, shared by the UI and the server.
+Wire format: camelCase JSON, money and hours as decimal text, strict bodies, updates without defaults.
+-->
 # 0008: Shared zod schemas and the wire format
 
 **Status:** Accepted, 14 Dec 2026

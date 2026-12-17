@@ -1,8 +1,10 @@
 /**
  * Domain enumerations shared by the UI, the API and the database CHECK constraints.
+ * Roles, employee/contract/attendance/leave/payroll statuses, document types and more.
+ *
  * Values match the old Python app (`models/enums.py`) so golden data and seeds port 1:1.
  * One deliberate exception: document types and statuses, where the old app disagreed with itself
- * (see DOCUMENT_STATUSES).
+ * (see `DOCUMENT_STATUSES`).
  */
 
 /**

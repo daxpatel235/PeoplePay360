@@ -1,6 +1,6 @@
 /**
- * Hours and days in hundredths (the database's `*_x100` columns): 7.5 hours = 750.
- * Same exact text ↔ integer rules as money, so no float ever touches a stored quantity.
+ * Hours and days stored as hundredths (the database's `*_x100` columns): 7.5 hours = 750.
+ * Same exact text <-> integer rules as money, so no float ever touches a stored quantity.
  */
 import { DecimalError, formatScaled, parseScaled, toSafeNumber } from "./decimal.js";
 

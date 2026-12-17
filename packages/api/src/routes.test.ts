@@ -35,6 +35,18 @@ export const ROUTE_ACCESS: Record<string, Access> = {
   "GET /api/v1/organization/locations/:id": "organization:read",
   "PATCH /api/v1/organization/locations/:id": "organization:manage",
   "POST /api/v1/organization/locations/:id/active": "organization:manage",
+
+  "GET /api/v1/employees": "employee:read",
+  "POST /api/v1/employees": "employee:create",
+  "GET /api/v1/employees/:id": "employee:read",
+  "PATCH /api/v1/employees/:id": "employee:update",
+  "POST /api/v1/employees/:id/archive": "employee:delete",
+  "POST /api/v1/employees/:id/restore": "employee:update",
+  "POST /api/v1/employees/:id/terminate": "employee:update",
+  "POST /api/v1/employees/:id/reactivate": "employee:update",
+  "POST /api/v1/employees/:id/status": "employee:update",
+  "GET /api/v1/employees/:id/overview": "employee:read",
+  "GET /api/v1/employees/:id/payroll-history": "payslip:read",
 };
 
 const SAMPLE_ID = "00000000-0000-4000-8000-000000000000";

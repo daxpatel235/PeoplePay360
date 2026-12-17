@@ -90,9 +90,13 @@ describe("employees", () => {
   });
 
   it("refuses a termination date before the hire date", () => {
-    expect(issuePaths(employeeCreateSchema, { ...minimal, terminationDate: "2026-03-31" })).toEqual(
-      ["terminationDate"],
-    );
+    expect(
+      issuePaths(employeeCreateSchema, {
+        ...minimal,
+        status: "TERMINATED",
+        terminationDate: "2026-03-31",
+      }),
+    ).toEqual(["terminationDate"]);
     expect(
       issuePaths(employeeUpdateSchema, { hireDate: "2026-04-01", terminationDate: "2026-03-31" }),
     ).toEqual(["terminationDate"]);
@@ -123,6 +127,23 @@ describe("employees", () => {
     for (const key of ["department", "status", "bankAccountNumber", "taxIdentifier", "hireDate"]) {
       expect(ownProfileUpdateSchema.safeParse({ [key]: "x" }).success).toBe(false);
     }
+  });
+
+  it("pairs the Terminated status with a termination date, and keeps status out of edits", () => {
+    expect(issuePaths(employeeCreateSchema, { ...minimal, status: "TERMINATED" })).toEqual([
+      "terminationDate",
+    ]);
+    expect(issuePaths(employeeCreateSchema, { ...minimal, terminationDate: "2026-05-01" })).toEqual(
+      ["terminationDate"],
+    );
+    expect(
+      employeeCreateSchema.safeParse({
+        ...minimal,
+        status: "TERMINATED",
+        terminationDate: "2026-05-01",
+      }).success,
+    ).toBe(true);
+    expect(issueCodes(employeeUpdateSchema, { status: "ACTIVE" })).toContain("unrecognized_keys");
   });
 
   it("refuses TERMINATED as a plain status change", () => {

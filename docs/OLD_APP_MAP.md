@@ -317,3 +317,15 @@ Each one changes pay amounts, so it stays until the owner decides. Every one is 
 5. Employee counts were grouped case-sensitively, so "Sales" and "sales" showed as two departments' worth of people. Counts are now case-insensitive.
 6. Any number of locations could be the headquarters. Marking one moves the flag; the headquarters can't be deactivated, and an inactive location can't become it.
 7. Lists returned every row in one array. They are now paged, searchable (with `%` and `_` matched literally) and filterable by active.
+
+**Employees** (`routers/employees.py`, `services/employee_service.py`)
+1. Terminating someone whose ACTIVE contract starts *after* the termination date set that contract's end date before its start date. The database check refused it and the request failed. Such contracts, and DRAFT ones, are now CANCELLED; running contracts are TERMINATED and end on the termination date.
+2. `/status` accepted a TERMINATED employee and moved them to INACTIVE or ON_LEAVE, leaving a stale termination date and skipping Reactivate. It is now refused (`INVALID_STATUS_TRANSITION`).
+3. The edit form accepted `status`, so a plain PATCH could set TERMINATED without closing contracts. Status is no longer editable there; it only moves through status, terminate and reactivate.
+4. A termination date could be set on an ACTIVE employee, and an employee could be created as TERMINATED with no date. Both are refused.
+5. Payroll history took the "latest" payment from an unordered relationship (`payments[-1]`), so it could show an older payment's status. It now takes the newest by creation time.
+6. The next employee code started from the row count, so after a custom code it scanned upward one query at a time. It is now one past the highest `EMP-` number in use.
+7. Search didn't match a full name ("Asha Rao"), and `%`/`_` in the search box acted as wildcards. Both fixed. The department filter is now case-insensitive.
+8. An employee's department was free text. It must now be an existing, active department of the company (stored in the list's spelling). The job position stays free text but takes a designation's spelling when it matches one.
+9. A manager could be an archived employee. Refused now. Terminate/reactivate on an archived employee are refused too (restore first).
+10. The overview's "approved days" added day-based and hour-based leave together. Days and hours are now reported separately, and cancelled allocations are left out of the balance list.

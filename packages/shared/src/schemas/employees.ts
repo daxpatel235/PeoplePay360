@@ -66,6 +66,10 @@ const terminationAfterHire = {
   params: { path: ["terminationDate"], error: "Termination date can't be before the hire date." },
 };
 
+/**
+ * Create. A former employee can be entered as TERMINATED, but then needs a termination date, and
+ * only a TERMINATED employee may have one.
+ */
 export const employeeCreateSchema = z
   .strictObject({
     ...employeeFields,
@@ -74,12 +78,21 @@ export const employeeCreateSchema = z
     employeeType: employeeFields.employeeType.default("FULL_TIME"),
     status: employeeFields.status.default("ACTIVE"),
   })
-  .refine(terminationAfterHire.check, terminationAfterHire.params);
+  .refine(terminationAfterHire.check, terminationAfterHire.params)
+  .refine((e) => (e.status === "TERMINATED") === Boolean(e.terminationDate), {
+    path: ["terminationDate"],
+    error: "A termination date goes with the Terminated status, and only with it.",
+  });
 export type EmployeeCreate = z.output<typeof employeeCreateSchema>;
 
-/** HR edit. The service re-checks the date order against the stored record. */
+/**
+ * HR edit. `status` is not editable here: it moves through the status, terminate and reactivate
+ * actions, so terminating can't skip closing contracts. The service re-checks the date order
+ * against the stored record.
+ */
 export const employeeUpdateSchema = z
   .strictObject(employeeFields)
+  .omit({ status: true })
   .partial()
   .refine(terminationAfterHire.check, terminationAfterHire.params);
 export type EmployeeUpdate = z.output<typeof employeeUpdateSchema>;

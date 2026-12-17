@@ -38,6 +38,49 @@ export function assertFree(taken: boolean, field: string, message: string): void
   if (taken) throw conflict(message, "CONFLICT", { fields: [{ path: field, message }] });
 }
 
+/** Columns set by archiving (old `archive_service.py`): reversible, never a DELETE. */
+export function archiveValues(userId: string, now: Date, reason: string | null | undefined) {
+  return {
+    isArchived: true,
+    archivedAt: now,
+    archivedBy: userId,
+    archiveReason: reason ?? null,
+    updatedAt: now,
+  };
+}
+
+/** Restoring clears the archive stamp; the audit log keeps the history of both moves. */
+export function restoreValues(now: Date) {
+  return {
+    isArchived: false,
+    archivedAt: null,
+    archivedBy: null,
+    archiveReason: null,
+    updatedAt: now,
+  };
+}
+
+export function assertArchivable(record: { isArchived: boolean }): void {
+  if (record.isArchived) throw conflict("This record is already archived.", "ALREADY_ARCHIVED");
+}
+
+export function assertRestorable(record: { isArchived: boolean }): void {
+  if (!record.isArchived) throw conflict("This record is not archived.", "NOT_ARCHIVED");
+}
+
+/** `numerator / denominator` rounded half-even, like Python's bare `Decimal.quantize()`. */
+export function divHalfEven(numerator: number, denominator: number): number {
+  const n = BigInt(numerator);
+  const d = BigInt(denominator);
+  const sign = n < 0n !== d < 0n ? -1n : 1n;
+  const a = n < 0n ? -n : n;
+  const b = d < 0n ? -d : d;
+  let q = a / b;
+  const twice = (a % b) * 2n;
+  if (twice > b || (twice === b && q % 2n === 1n)) q += 1n;
+  return Number(sign * q);
+}
+
 /** SQL `LIMIT` / `OFFSET` for a page query. */
 export function paging(query: { page: number; pageSize: number }) {
   return { limit: query.pageSize, offset: (query.page - 1) * query.pageSize };

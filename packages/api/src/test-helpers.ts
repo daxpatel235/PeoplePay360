@@ -114,6 +114,64 @@ export class Client {
   }
 }
 
+// ---------------------------------------------------------------------------------------------
+// Direct-to-database fixtures for module tests (bypass the API; the API is what's under test).
+// ---------------------------------------------------------------------------------------------
+
+let fixtureCounter = 0;
+
+export function seedDepartment(db: Db, organizationId: string, name = "Engineering") {
+  return db
+    .insert(schema.departments)
+    .values({ organizationId, name, code: name.slice(0, 3).toUpperCase() + ++fixtureCounter })
+    .returning()
+    .get();
+}
+
+export function seedEmployee(
+  db: Db,
+  organizationId: string,
+  values: Partial<typeof schema.employees.$inferInsert> = {},
+) {
+  const n = ++fixtureCounter;
+  return db
+    .insert(schema.employees)
+    .values({
+      organizationId,
+      employeeCode: `T-${n}`,
+      firstName: "Test",
+      lastName: `Person ${n}`,
+      email: `person${n}@example.test`,
+      hireDate: "2025-01-01",
+      department: "Engineering",
+      jobPosition: "Developer",
+      ...values,
+    })
+    .returning()
+    .get();
+}
+
+export function seedContract(
+  db: Db,
+  organizationId: string,
+  employeeId: string,
+  values: Partial<typeof schema.contracts.$inferInsert> = {},
+) {
+  return db
+    .insert(schema.contracts)
+    .values({
+      organizationId,
+      employeeId,
+      contractNumber: `C-${++fixtureCounter}`,
+      startDate: "2025-01-01",
+      wagePaise: 5_000_000,
+      status: "ACTIVE",
+      ...values,
+    })
+    .returning()
+    .get();
+}
+
 export async function signedIn(ctx: TestContext, email: string): Promise<Client> {
   const client = new Client(ctx.app);
   const res = await client.login(email);

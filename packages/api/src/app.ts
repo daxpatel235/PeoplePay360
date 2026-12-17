@@ -18,6 +18,7 @@ import {
 import { ApiError, errorHandler } from "./errors.js";
 import { auditRoutes } from "./routes/audit.js";
 import { authRoutes } from "./routes/auth.js";
+import { employeeRoutes } from "./routes/employees.js";
 import { organizationRoutes } from "./routes/organization.js";
 import type { Db } from "@peoplepay360/db";
 
@@ -37,7 +38,8 @@ function buildApi() {
   return new Hono<AppEnv>()
     .route("/auth", authRoutes)
     .route("/audit-logs", auditRoutes)
-    .route("/organization", organizationRoutes);
+    .route("/organization", organizationRoutes)
+    .route("/employees", employeeRoutes);
 }
 
 /** The route tree, for the typed client (`hc<AppType>`). */

@@ -17,6 +17,24 @@ export const ROUTE_ACCESS: Record<string, Access> = {
   "POST /api/v1/auth/sessions/:id/revoke": "signed-in",
   "POST /api/v1/auth/password": "signed-in",
   "GET /api/v1/audit-logs": "audit:read",
+
+  "GET /api/v1/organization/profile": "signed-in",
+  "PATCH /api/v1/organization/profile": "organization:manage",
+  "GET /api/v1/organization/departments": "organization:read",
+  "POST /api/v1/organization/departments": "organization:manage",
+  "GET /api/v1/organization/departments/:id": "organization:read",
+  "PATCH /api/v1/organization/departments/:id": "organization:manage",
+  "POST /api/v1/organization/departments/:id/active": "organization:manage",
+  "GET /api/v1/organization/designations": "organization:read",
+  "POST /api/v1/organization/designations": "organization:manage",
+  "GET /api/v1/organization/designations/:id": "organization:read",
+  "PATCH /api/v1/organization/designations/:id": "organization:manage",
+  "POST /api/v1/organization/designations/:id/active": "organization:manage",
+  "GET /api/v1/organization/locations": "organization:read",
+  "POST /api/v1/organization/locations": "organization:manage",
+  "GET /api/v1/organization/locations/:id": "organization:read",
+  "PATCH /api/v1/organization/locations/:id": "organization:manage",
+  "POST /api/v1/organization/locations/:id/active": "organization:manage",
 };
 
 const SAMPLE_ID = "00000000-0000-4000-8000-000000000000";

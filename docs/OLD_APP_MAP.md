@@ -307,3 +307,13 @@ Each one changes pay amounts, so it stays until the owner decides. Every one is 
 - Unary minus and `abs()` round to 28 digits. Unary plus doesn't.
 - `0 ** 0` is an error. `0 ** -n` is Infinity. `min(x)` with one value works.
 - Float literals go through a binary double first (`Decimal(str(float))`). Integer literals are exact.
+
+### 9.5 Found while porting the modules (step 5)
+**Organization** (`routers/organization.py`)
+1. Departments, designations and locations could only be created: no edit, no rename, no deactivate. All three now have edit and active/inactive (nothing is deleted). Locations gained an `is_active` column (migration 0002).
+2. Duplicate names were only caught by the database's case-sensitive unique index, which returned a generic 409 ("conflicts with existing data") that named no field, and "Sales" next to "sales" got through. They are now checked first, ignoring case and spaces, with a 409 naming the field. Department codes are checked too (the old index only covered the name).
+3. A designation's department was free text, so a typo made a department that doesn't exist. It must now name an existing, active department of the same company and is stored in that department's spelling.
+4. Employees reference departments and designations by name, so renaming one would have orphaned everyone in it. A rename now moves current (non-archived) employees and the department's designations to the new name in the same transaction. Contracts keep the name they were signed with.
+5. Employee counts were grouped case-sensitively, so "Sales" and "sales" showed as two departments' worth of people. Counts are now case-insensitive.
+6. Any number of locations could be the headquarters. Marking one moves the flag; the headquarters can't be deactivated, and an inactive location can't become it.
+7. Lists returned every row in one array. They are now paged, searchable (with `%` and `_` matched literally) and filterable by active.

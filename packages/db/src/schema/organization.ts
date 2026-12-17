@@ -44,6 +44,8 @@ export const locations = sqliteTable(
     country: text("country").notNull().default("India"),
     postalCode: text("postal_code"),
     isHeadquarters: bool("is_headquarters").notNull().default(false),
+    /** New: locations could not be retired in the old app. Inactive ones stay listed. */
+    isActive: bool("is_active").notNull().default(true),
     ...timestamps(),
   },
   (t) => [uniqueIndex("uq_locations_org_name").on(t.organizationId, t.name)],

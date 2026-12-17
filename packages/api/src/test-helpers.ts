@@ -107,6 +107,7 @@ export class Client {
   get = (path: string) => this.request("GET", path);
   post = (path: string, body?: unknown, headers?: Record<string, string>) =>
     this.request("POST", path, body, headers);
+  patch = (path: string, body?: unknown) => this.request("PATCH", path, body);
 
   async login(email: string, password = PASSWORD) {
     return this.post("/api/v1/auth/login", { email, password });

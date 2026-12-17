@@ -5,7 +5,8 @@
   "description": "SQLite setup, Drizzle schema and built-in migrations.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./test-helpers": "./src/test-helpers.ts"
   },
   "scripts": {
     "db:generate": "drizzle-kit generate",

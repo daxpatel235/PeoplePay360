@@ -1,6 +1,6 @@
 /**
- * Turns a context + engine result into what is stored on a payslip: the column values and the
- * immutable `calculation_snapshot` (versioned, integers only, like the database).
+ * Turns a context and an engine result into what is stored on a payslip.
+ * The column values and the versioned, integer-only `calculation_snapshot`.
  */
 import type { WageType } from "@peoplepay360/shared";
 import {

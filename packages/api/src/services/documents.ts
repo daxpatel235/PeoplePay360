@@ -1,8 +1,9 @@
 /**
- * Employee documents (old `routers/documents.py`): metadata records, file uploads, downloads and
- * HR review. A row and its file are written together: if anything fails after the file is
- * written, the row is rolled back and the file removed, so neither exists without the other.
- * Downloads are audited (who opened which ID proof).
+ * Document rules: list, metadata-only records, uploads (row and file saved together or not at all).
+ * Downloads serve only the row's own file and are audited; HR review changes the status.
+ *
+ * Ported from the old `routers/documents.py`. If anything fails after the file is written, the
+ * row is rolled back and the file removed, so neither exists without the other.
  */
 import { schema, type Db } from "@peoplepay360/db";
 import type {

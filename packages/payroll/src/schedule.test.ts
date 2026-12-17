@@ -1,4 +1,7 @@
-/** Tests for dates and working-schedule maths: weekdays, day hours, weekly hours, working days, expected hours. */
+/**
+ * Tests for dates and working-schedule maths.
+ * Weekdays, day hours with half-even rounding, weekly hours, working days and expected hours.
+ */
 import { describe, expect, it } from "vitest";
 import { ScheduleError } from "./errors.js";
 import {

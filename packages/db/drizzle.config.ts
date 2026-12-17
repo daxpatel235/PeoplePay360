@@ -1,6 +1,7 @@
 /**
  * drizzle-kit config: where the schema lives and where generated SQLite migrations are written.
- * Used only by `npm run db:generate`; the app itself runs the committed migrations through migrate.ts.
+ * Used only by `npm run db:generate`; the app itself runs the committed migrations through
+ * migrate.ts.
  */
 import { defineConfig } from "drizzle-kit";
 

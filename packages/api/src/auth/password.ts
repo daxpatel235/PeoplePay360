@@ -1,7 +1,9 @@
 /**
- * Argon2id password hashing (ADR 0005). OWASP's baseline parameters: 19 MiB, 2 passes, 1 lane,
- * about 20–40 ms on an office PC. The old app used bcrypt, which silently ignored everything after
- * the 72nd byte of a password; Argon2 uses all of it.
+ * Argon2id password hashing (ADR 0005): 19 MiB, 2 passes, 1 lane.
+ * Unlike the old bcrypt, every byte of a long password counts. `burnPasswordCheck` evens out timing.
+ *
+ * Those are OWASP's baseline parameters, about 20–40 ms on an office PC. bcrypt silently ignored
+ * everything after the 72nd byte of a password.
  */
 import { hash, verify, type Options } from "@node-rs/argon2";
 

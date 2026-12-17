@@ -1,7 +1,9 @@
 /**
- * Exact decimal arithmetic that behaves like Python's `decimal` module with its default context,
- * which the old engine used everywhere: 28 significant digits, ROUND_HALF_EVEN on every
- * operation, `//` and `%` truncating toward zero, exponents limited to ±999999.
+ * Exact decimal arithmetic that behaves like Python's `decimal` module, which the old engine used.
+ * Helpers for the two roundings: half-even for bare `quantize()`, half-up for payslip line amounts.
+ *
+ * Default context: 28 significant digits, `ROUND_HALF_EVEN` on every operation, `//` and `%`
+ * truncating toward zero, exponents limited to ±999999.
  *
  * Two kinds of rounding exist, and mixing them up is off by a paisa:
  * - `quantizeHalfEven`: the old code's bare `.quantize()` (wage ÷ 12, leave split, attendance ratio,

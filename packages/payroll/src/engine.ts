@@ -1,8 +1,10 @@
 /**
- * The payroll engine (old `engines/payroll.py`). It holds no salary knowledge of its own: it runs
- * the active rules of a salary structure in `sequence` order, so editing a rule in the UI really
- * changes future payroll. Every line records how it was produced, and the result is snapshotted
- * onto the payslip so later rule edits never rewrite history.
+ * The payroll engine (old `engines/payroll.py`): runs a salary structure's active rules in order.
+ * Fixed, percentage and formula rules, line explanations and totals; no salary knowledge of its own.
+ *
+ * Rules run in `sequence` order, so editing a rule in the UI really changes future payroll. Every
+ * line records how it was produced, and the result is snapshotted onto the payslip so later rule
+ * edits never rewrite history.
  *
  * Money leaves this module as integer paise, rounded half-up once per line.
  */

@@ -1,4 +1,7 @@
-/** Tests for the field builders: exact money/percent/quantity text, dates, times, PAN, IFSC, emails. */
+/**
+ * Tests for the field builders.
+ * Exact money/percent/quantity text, real dates and times, PAN and IFSC formats, email normalising.
+ */
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {

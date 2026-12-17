@@ -1,5 +1,6 @@
 /**
- * Exact decimal text ↔ scaled integer conversion, shared by money, percentages and quantities.
+ * Exact conversion between decimal text and scaled integers, shared by money, percentages and
+ * quantities.
  * Internal to `packages/shared`; use the typed helpers in `money.ts` and `quantity.ts`.
  */
 

@@ -1,4 +1,7 @@
-/** Tests for the audit log: secret scrubbing, masking, change diffs, and the Admin-only, company-scoped audit API. */
+/**
+ * Tests for the audit log.
+ * Secret scrubbing, masking, change diffs, and the Admin-only, company-scoped audit API.
+ */
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { audit, changes, scrub } from "./audit.js";
 import { setupApi, signedIn, type TestContext } from "./test-helpers.js";
